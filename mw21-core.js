@@ -4518,7 +4518,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=411').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=412').catch(console.warn);
   });
 }
 
