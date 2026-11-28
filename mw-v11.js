@@ -176,7 +176,7 @@ window.MWV11=(()=>{
     });
     // Clear the composer once the queue owns the original files; keep failed items for explicit retry.
     const form=document.querySelector(scope==='dm'?'#msgForm':scope==='world'?'#worldMsgForm':'#mwGroupMessage');
-    if(form&&(scope==='world'||form.dataset.id===peer)&&pendingThread()===thread){form.reset();clearAttachment(form);clearReply();}
+    if(form&&(scope==='world'||form.dataset.id===peer)&&pendingThread()===thread){form.reset();clearAttachment(form);clearReply();document.getElementById('mw25MentionChoices')?.remove();}
     for(const item of items){
       if(authUser()!==uid)break;if(item.cancelled)continue;
       try{item.retrying=true;const sent=await submitPending(item);if(item.cancelled)continue;if(!sent)throw Error('Yuborilmadi');displaySent(item,sent);}
@@ -963,7 +963,7 @@ window.MWV11=(()=>{
     if(V.longPressTriggered){V.longPressTriggered=false;e.preventDefault();e.stopImmediatePropagation();return}
     if(Date.now()<(V.swipeUntil||0)&&e.target.closest('#msgs')){e.preventDefault();e.stopImmediatePropagation();return;}
     const image=e.target.closest('#msgs .mw11-image-message');if(image){e.preventDefault();e.stopImmediatePropagation();openImage(image);return;}
-    if(e.target.closest('#msgs a[href],#msgs video'))return;
+    if(e.target.closest('#msgs a[href],#msgs video,#msgs audio'))return;
     if(e.target.closest('.mw-chat-mod-card,.mw-chat-mod-more'))return;
     const a=e.target.closest('[data-v11]');
     if(!a){
@@ -1019,6 +1019,7 @@ window.MWV11=(()=>{
       if(act==='ambient-toggle'){const current=S.chatId,thread=a.dataset.thread,id=document.querySelector('#msgs')?.dataset.mwTheme;if((thread===current||thread==='u:'+current)&&premiumThemes.has(id))toggleAmbient(a,id);return;}
       if(act==='mw25-mute'){const thread=a.dataset.thread;dialog('Ovozsiz rejim','<div class="mw24-menu">'+[1,8,24].map(n=>'<button class="mw24-menu-row" data-v11="mw25-mute-save" data-thread="'+esc(thread)+'" data-hours="'+n+'">'+ico('clock',21)+'<span>'+n+' soat</span></button>').join('')+'</div>');return;}
       if(act==='mw25-mute-save'){const thread=a.dataset.thread,hours=Number(a.dataset.hours),uid=authUser();if(!uid||![1,8,24].includes(hours))return;const until=new Date(Date.now()+hours*3600000).toISOString();check(await DB.from('mw_chat_preferences').upsert({user_id:uid,thread_key:thread,muted:false,muted_until:until},{onConflict:'user_id,thread_key'}));if(uid===authUser()){V.prefs.set(thread,{...getPref(thread),muted:false,muted_until:until});close();chatRows();decorateInbox();toast('Ovozsiz rejim yoqildi');}return;}
+      if(act==='mw25-mention-pick'){const input=document.querySelector('#conversation .chat-compose [name="body"]'),name=a.dataset.name;if(input&&/^[a-zA-Z0-9_]{2,32}$/.test(name||'')){const pos=input.selectionStart??input.value.length,match=mw25MentionToken(input);if(match){const at=pos-match[1].length-1;input.value=input.value.slice(0,at)+'@'+name+' '+input.value.slice(pos);input.focus();input.setSelectionRange(at+name.length+2,at+name.length+2);}}document.getElementById('mw25MentionChoices')?.remove();return;}
       if(act==='mw25-record')return mw25Record(a);
       if(act==='mw25-media')return mw25Media(a.dataset.thread);
       if(act==='mw25-media-open')return mw25OpenMedia(a);
@@ -1220,27 +1221,27 @@ window.MWV11=(()=>{
       const scope=thread==='world'?'world':thread.startsWith('g:')?'group':'dm',peer=scope==='group'?thread.slice(2):thread;
       try{await sendQueued(scope,peer,'Ovozli xabar',[file],replyId(scope,thread));}catch(e){toast(e.message);}
     };
-    rec.start();button.classList.add('recording');button.innerHTML=ico('stop',22);button.setAttribute('aria-label','Ovoz yozishni tugatish');
+    try{rec.start();}catch(err){clean();throw err;}button.classList.add('recording');button.innerHTML=ico('stop',22);button.setAttribute('aria-label','Ovoz yozishni tugatish');
     state.timer=setTimeout(()=>{if(rec.state==='recording')rec.stop();},60000);
   }
   function mw25CancelRecording(){const state=mw25Recorder;if(state){state.cancelled=true;if(state.rec.state==='recording')state.rec.stop();state.stream.getTracks().forEach(t=>t.stop());}}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)mw25CancelRecording();});
 
-  let mw25ActivityPrefs=null,mw25ActivityUser=null,mw25ActivityAt=0,mw25TypingAt=0;
+  let mw25ActivityPrefs=null,mw25ActivityUser=null,mw25ActivityAt=0,mw25TypingAt=0,mw25HeartbeatAt=0;
   async function mw25Activity(typing=false){
     const uid=authUser(),peer=S.chatId;
     if(!uid||document.hidden||!navigator.onLine)return;
     if(mw25ActivityUser!==uid||Date.now()-mw25ActivityAt>30000){
       const result=await DB.from('mw_chat_settings').select('show_activity,share_typing').eq('user_id',uid).maybeSingle();
       if(uid!==authUser()||result.error)return;
-      mw25ActivityUser=uid;mw25ActivityAt=Date.now();mw25ActivityPrefs=result.data||{};
+      if(mw25ActivityUser!==uid)mw25HeartbeatAt=0;mw25ActivityUser=uid;mw25ActivityAt=Date.now();mw25ActivityPrefs=result.data||{};
     }
     const dm=S.page==='chat'&&/^[0-9a-f-]{36}$/i.test(peer||'')&&(innerWidth>760||S.mw11MobileOpen);
     const pref=mw25ActivityPrefs||{};
     if(typing){if(!dm||!pref.share_typing)return;
       await DB.from('mw25_activity').upsert({user_id:uid,typing_peer:peer,typing_until:new Date(Date.now()+7000).toISOString()});
     }else{
-      if(pref.show_activity)await DB.from('mw25_activity').upsert({user_id:uid});
+      if(pref.show_activity&&Date.now()-mw25HeartbeatAt>40000){mw25HeartbeatAt=Date.now();await DB.from('mw25_activity').upsert({user_id:uid});}
       if(!dm)return;
       const head=document.querySelector('#conversation .mw11-head-name');if(!head)return;
       const result=await DB.rpc('mw25_activity_read',{p:peer});
@@ -1252,7 +1253,26 @@ window.MWV11=(()=>{
     }
   }
   document.addEventListener('input',ev=>{if(ev.target.matches('#conversation .chat-compose [name="body"]')&&ev.target.value.trim()&&Date.now()-mw25TypingAt>3500){mw25TypingAt=Date.now();mw25Activity(true).catch(()=>{});}});
-  setInterval(()=>mw25Activity().catch(()=>{}),7000);
+  setInterval(()=>{if(mw25Recorder&&(mw25Recorder.uid!==authUser()||mw25Recorder.thread!==S.chatId||S.page!=='chat'))mw25CancelRecording();mw25Activity().catch(()=>{});},7000);
+  let mw25MentionSeq=0,mw25MentionTimer=null;
+  function mw25MentionToken(input){return input.value.slice(0,input.selectionStart??input.value.length).match(/(?:^|\s)@([a-zA-Z0-9_]{0,32})$/);}
+  async function mw25MentionChoices(input){
+    const seq=++mw25MentionSeq,uid=authUser(),thread=S.chatId,match=mw25MentionToken(input);
+    document.getElementById('mw25MentionChoices')?.remove();
+    if(!uid||!thread?.startsWith('g:')||!match)return;
+    const form=input.closest('form');if(!form)return;
+    const membership=await DB.from('mw_group_members').select('user_id').eq('group_id',thread.slice(2)).limit(150);
+    if(membership.error||!membership.data?.some(x=>x.user_id===uid)||seq!==mw25MentionSeq||!input.isConnected)return;
+    const ids=membership.data.map(x=>x.user_id).filter(id=>id!==uid);if(!ids.length)return;
+    const result=await DB.from('profiles').select('id,username,display_name,avatar_url,verified,verified_until,banned_permanently,banned_until').in('id',ids).ilike('username',match[1].replace(/_/g,'\\_')+'%').limit(6);
+    if(seq!==mw25MentionSeq||uid!==authUser()||thread!==S.chatId||!input.isConnected||result.error)return;
+    const current=mw25MentionToken(input);if(!current||current[1]!==match[1])return;
+    const rows=(result.data||[]).filter(p=>!banned(p));if(!rows.length)return;
+    const box=document.createElement('div');box.id='mw25MentionChoices';box.className='mw25-mention-choices';
+    box.innerHTML=rows.map(p=>'<button type="button" data-v11="mw25-mention-pick" data-name="'+esc(p.username)+'">'+avatar(p)+'<span><b>'+esc(p.display_name||p.username)+'</b><small>@'+esc(p.username)+'</small></span></button>').join('');
+    form.insertAdjacentElement('beforebegin',box);
+  }
+  document.addEventListener('input',ev=>{if(!ev.target.matches('#conversation .chat-compose [name="body"]'))return;const input=ev.target;++mw25MentionSeq;clearTimeout(mw25MentionTimer);document.getElementById('mw25MentionChoices')?.remove();if(S.chatId?.startsWith('g:')&&mw25MentionToken(input))mw25MentionTimer=setTimeout(()=>mw25MentionChoices(input).catch(()=>{}),250);});
   function addThreadSearch(){
     const bar=document.querySelector('#conversation .chat-toolbar');
     if(bar&&!document.getElementById('mw11SearchToggle')){
@@ -1277,6 +1297,7 @@ window.MWV11=(()=>{
 
   // Mobile split-view navigation follows the original V1.1 test design.
   function resetMobileThread(){
+    mw25CancelRecording();document.getElementById('mw25MentionChoices')?.remove();
     S.mw11MobileOpen=false;
     document.body.classList.remove('mw11-thread-mode');
     const app=document.querySelector('#app');
@@ -1308,7 +1329,7 @@ window.MWV11=(()=>{
     document.querySelector('#conversation .messages')?.scrollTo?.({top:100000,behavior:'instant'});
   }
   function backMobileThread(){
-    mw25CancelRecording();
+    mw25CancelRecording();document.getElementById('mw25MentionChoices')?.remove();
     S.mw11MobileOpen=false;
     document.body.classList.remove('mw11-thread-mode');
     document.querySelector('#app')?.classList.remove('mw11-mobile-thread-open');
