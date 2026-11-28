@@ -123,7 +123,7 @@ window.MWV11=(()=>{
   async function submitPending(item){
     const uid=authUser(),p=item.payload;
     if(!uid||!p||item.thread.split('|')[0]!==uid)throw Error('Akkaunt o‘zgardi');
-    if(!navigator.onLine)throw Error(L('Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'));
+    if(!navigator.onLine){item.offline=true;throw Error(L('Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'));}
     const scope=p.scope,table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages',authorKey=scope==='world'?'author_id':'sender_id';
     const active=()=>authUser()===uid&&pendingSends.get(item.id)===item;
     if(item.attempted){
@@ -280,8 +280,64 @@ window.MWV11=(()=>{
     more.addEventListener('click',load);
     holder.addEventListener('scroll',()=>{if(holder.scrollTop<45&&!state.done)load();},{passive:true});
   }
+
+  // v2.5: personal message pins and conversation media, subject to existing message RLS.
+  function mw25PinKey(){return 'mw25_pin:'+authUser()+':'+S.chatId;}
+  function mw25PinBar(){
+    const h=document.querySelector('#conversation .chat-toolbar');if(!h||!authUser())return;
+    let id;try{id=localStorage.getItem(mw25PinKey())}catch{}
+    const old=document.querySelector('#mw25PinBar');
+    if(!id){old?.remove();return}
+    if(old?.dataset.id===id&&old.dataset.thread===S.chatId)return;
+    old?.remove();
+    const b=document.createElement('div');b.id='mw25PinBar';b.dataset.id=id;b.dataset.thread=S.chatId;
+    b.innerHTML='<button type="button" data-v11="mw25-pin-jump" data-id="'+esc(id)+'">'+ico('bookmark',18)+'<span>Mahkamlangan xabar</span></button><button type="button" data-v11="mw25-unpin" aria-label="Mahkamlashni olib tashlash">'+ico('x',18)+'</button>';
+    h.insertAdjacentElement('afterend',b);
+  }
+  function mw25Bottom(){
+    const h=document.querySelector('#msgs');if(!h||h.dataset.mw25Bottom)return;h.dataset.mw25Bottom='1';
+    document.querySelector('#mw25Bottom')?.remove();
+    const b=document.createElement('button');b.id='mw25Bottom';b.type='button';b.hidden=true;b.setAttribute('aria-label','Yangi xabarlarga o‘tish');b.innerHTML=ico('arrow-down',22);
+    h.insertAdjacentElement('afterend',b);
+    const update=()=>{b.hidden=h.scrollHeight-h.scrollTop-h.clientHeight<160;};
+    h.addEventListener('scroll',update,{passive:true});b.addEventListener('click',()=>h.scrollTo({top:h.scrollHeight,behavior:'smooth'}));update();
+  }
+  async function mw25Media(thread){
+    const uid=authUser(),current=S.chatId;
+    if(!uid||!current)return;
+    const scope=current==='world'?'world':current.startsWith('g:')?'group':'dm';
+    if(thread!==current&&thread!=='u:'+current)return;
+    dialog('Chat mediasi','<div id="mw25Media" class="mw25-media"><p class="muted">Yuklanmoqda...</p></div>');
+    const host=document.getElementById('mw25Media');
+    const rows=check(await scopedMessages(scope,current,uid,'id,attachment_path,attachment_name,attachment_type,created_at').not('attachment_path','is',null).order('created_at',{ascending:false}).limit(60));
+    if(!host?.isConnected||uid!==authUser()||current!==S.chatId)return;
+    host.innerHTML=['image','video','file'].map(type=>'<section><h3>'+({image:'Rasmlar',video:'Videolar',file:'Fayllar va ovozlar'}[type])+'</h3><div class="mw25-media-grid">'+rows.filter(m=>m.attachment_type===type).map(m=>'<button type="button" data-v11="mw25-media-open" data-path="'+esc(m.attachment_path)+'" data-kind="'+type+'" aria-label="'+esc(m.attachment_name||'Media')+'">'+ico(type==='image'?'image':type==='video'?'image':'folder',24)+'<small>'+esc(m.attachment_name||'Media')+'</small></button>').join('')+'</div></section>').join('');
+    for(const b of host.querySelectorAll('[data-kind="image"]')){
+      if(!host.isConnected||uid!==authUser()||current!==S.chatId)break;
+      const result=await DB.storage.from('mw-chat').createSignedUrl(b.dataset.path,240);
+      if(result.data?.signedUrl&&b.isConnected&&uid===authUser()&&current===S.chatId){const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=result.data.signedUrl;b.replaceChildren(img);}
+    }
+  }
+  async function mw25OpenMedia(a){
+    const uid=authUser(),thread=S.chatId;const result=await DB.storage.from('mw-chat').createSignedUrl(a.dataset.path,240);
+    if(result.error)throw result.error;if(uid!==authUser()||thread!==S.chatId||!a.isConnected)return;
+    const url=result.data.signedUrl;
+    if(a.dataset.kind==='image'){const img=new Image();img.src=url;openImage(img);}
+    else {const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.click();}
+  }
+  window.addEventListener('online',async()=>{
+    for(const item of pendingSends.values()){
+      if(!item.payload||!item.failed||item.retrying||item.cancelled||!item.offline||item.thread.split('|')[0]!==authUser())continue;
+      item.retrying=true;
+      try{const sent=await submitPending(item);if(sent)displaySent(item,sent);}
+      catch(err){item.offline=!navigator.onLine;finishPending(item.id,true);}
+      finally{item.retrying=false;item.committing=false;}
+    }
+  });
+
   function afterRender(rows,scope,older=false){
     restorePending();
+    mw25Bottom();mw25PinBar();
     if(!rows?.length)return;
     if(!older){syncLastDate(rows);historySetup(rows,scope);}
     hydrateSharedMods().catch(console.warn);
@@ -585,7 +641,7 @@ window.MWV11=(()=>{
     const attrs=' data-id="'+esc(id)+'" data-scope="'+scope+'"';
     const action=(name,glyph,label,danger=false)=>'<button type="button" class="'+(danger?'danger-text':'')+'" data-v11="'+name+'"'+attrs+'>'+ico(glyph,18)+'<span>'+esc(label)+'</span></button>';
     dialog(L('Xabar amallari','Действия с сообщением','Message actions'),'<div class="mw11-compact-menu"><div class="mw11-emoji-row">'+emoji.map(em=>'<button type="button" data-v11="react"'+attrs+' data-emoji="'+em+'">'+em+'</button>').join('')+'</div><div class="mw11-actions">'+
-      action('reply','chat',T('reply'))+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+(!own?action('report-user','flag','Shikoyat',true):'')+(moderator&&!own?action('moderate-delete','trash','Hamma uchun o‘chirish',true):'')+action('delete','trash',T('remove'),true)+'</div></div>');
+      action('reply','chat',T('reply'))+action('mw25-pin','bookmark','Mahkamlash')+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+(!own?action('report-user','flag','Shikoyat',true):'')+(moderator&&!own?action('moderate-delete','trash','Hamma uchun o‘chirish',true):'')+action('delete','trash',T('remove'),true)+'</div></div>');
   }
   function editForm(scope,id,m){
     dialog(T('edit'),'<form id="mw11EditMessage" data-scope="'+scope+'" data-id="'+esc(id)+'">'+
@@ -858,6 +914,7 @@ window.MWV11=(()=>{
       tile('bookmark',T(pref.pinned?'unpin':'pin'),attrs+'pinned"',pref.pinned)+
       tile('bell',T(pref.muted?'unmute':'mute'),attrs+'muted"',pref.muted)+
       tile('folder',T(pref.archived?'unarch':'arch'),attrs+'archived"',pref.archived)+
+      (inside?tile('image','Chat mediasi','data-v11="mw25-media" data-thread="'+esc(thread)+'"'):'')+
       (inside?'<div id="mwThemeOption" hidden></div>':remove)+(inside&&premiumThemes.has(document.querySelector('#msgs')?.dataset.mwTheme)?'<button type="button" class="mw-chat-menu-tile" data-v11="ambient-toggle" data-thread="'+esc(thread)+'"></button>':'')+'</div>');
     paintAmbient(document.querySelector('[data-v11="ambient-toggle"]'),!!ambient&&ambient.thread===S.chatId);
     const option=document.getElementById('mwThemeOption');
@@ -936,6 +993,11 @@ window.MWV11=(()=>{
       if(act==='discard-pending'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.retrying)finishPending(id);return;}
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='ambient-toggle'){const current=S.chatId,thread=a.dataset.thread,id=document.querySelector('#msgs')?.dataset.mwTheme;if((thread===current||thread==='u:'+current)&&premiumThemes.has(id))toggleAmbient(a,id);return;}
+      if(act==='mw25-media')return mw25Media(a.dataset.thread);
+      if(act==='mw25-media-open')return mw25OpenMedia(a);
+      if(act==='mw25-pin'){localStorage.setItem(mw25PinKey(),id);close();mw25PinBar();return;}
+      if(act==='mw25-unpin'){localStorage.removeItem(mw25PinKey());mw25PinBar();return;}
+      if(act==='mw25-pin-jump'){const n=document.querySelector('#msgs [data-v11-msg="'+id+'"]');if(n){n.scrollIntoView({block:'center'});n.classList.add('mw-search-hit');setTimeout(()=>n.classList.remove('mw-search-hit'),1400);}else toast('Xabar eski tarixda yoki o‘chirilgan');return;}
       if(act==='theme-open')return themePicker(a.dataset.thread);
       if(act==='theme-select')return selectTheme(a.dataset.thread,a.dataset.theme);
       if(act==='filter'){V.filter=a.dataset.filter;document.querySelectorAll('.mw11-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.filter===V.filter));return decorateInbox()}
