@@ -49,7 +49,7 @@ window.MWV11=(()=>{
     const caption=photo&&m.body==='Rasm'?'':(m.body||'');
     const reply=rows.find(row=>row.id===m.reply_to);
     const quote=m.reply_to?'<div class="mw11-quote">'+esc((reply?.body||T('noReply')).slice(0,130))+'</div>':'';
-    return '<div class="bubble '+(mine?'mine':'')+' mw11-bubble'+(photo?' mw24-photo-bubble'+(!caption&&!m.reply_to?' mw24-photo-only':''):'')+'" tabindex="0" role="button" aria-label="Xabar amallari" data-v11-msg="'+esc(id)+'" data-v11-scope="'+scope+'">'+
+    return '<div class="bubble '+(mine?'mine':'')+' mw11-bubble'+(photo?' mw24-photo-bubble'+(!caption&&!m.reply_to?' mw24-photo-only':''):'')+'" tabindex="0" role="button" aria-label="Xabar amallari" data-v11-msg="'+esc(id)+'" data-v11-scope="'+scope+'"'+(photo&&m.album_id?' data-mw25-album="'+esc(m.album_id)+'" data-mw25-sender="'+esc(author(m,scope))+'"':'')+'>'+
       quote+(photo?'':'<div class="bubble-body">'+sharedBody(caption)+'</div>')+
       (m.attachment_path?'<div class="mw11-attachment" data-mw11-media="'+esc(m.attachment_path)+'">'+(photo?'<span class="mw24-photo-loading" role="status" aria-label="Rasm yuklanmoqda"></span>':'<span>Fayl: '+esc(m.attachment_name||'Fayl')+'</span>')+'</div>':'')+(photo&&caption?'<div class="bubble-body">'+sharedBody(caption)+'</div>':'')+
       '<div class="mw11-footer"><small>'+esc(chatTime(m.created_at))+(m.edited_at?' · ✎':'')+(mine?'<span class="mw11-delivery" data-created="'+esc(m.created_at)+'">'+(scope==='dm'&&V.readTimes.get(S.chatId)>=new Date(m.created_at).getTime()?' ✓✓':' ✓')+'</span>':'')+'</small></div>'+
@@ -90,7 +90,7 @@ window.MWV11=(()=>{
   function pendingThread(){return authUser()+'|'+S.chatId}
   function drawPending(item){
     const h=document.getElementById('msgs');if(!h||item.thread!==pendingThread()||S.page!=='chat'||h.querySelector('[data-pending-id="'+item.id+'"]'))return;
-    const node=document.createElement('div');node.className='bubble mine mw11-bubble';node.dataset.pendingId=item.id;
+    const node=document.createElement('div');node.className='bubble mine mw11-bubble';node.dataset.pendingId=item.id;if(item.payload?.album){node.dataset.mw25Album=item.payload.album;node.dataset.mw25Sender=authUser();}
     const photo=item.payload?.file?.type.startsWith('image/');
     if(photo){
       node.classList.add('mw24-photo-bubble','mw24-photo-pending');
@@ -98,7 +98,7 @@ window.MWV11=(()=>{
       item.preview ||= URL.createObjectURL(item.payload.file);
       node.innerHTML='<div class="mw11-attachment"><img class="mw24-pending-image" src="'+esc(item.preview)+'" alt=""><button type="button" class="mw24-upload-control" data-v11="cancel-photo" data-id="'+esc(item.id)+'" aria-label="Yuborishni bekor qilish">'+ico('x',23)+'</button></div>'+(item.body==='Rasm'?'':'<div class="bubble-body">'+esc(item.body)+'</div>')+'<div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda"></span></small></div>';
     }else node.innerHTML='<div class="bubble-body">'+esc(item.body)+'</div><div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda" aria-label="Yuborilmoqda"></span></small></div>';
-    h.querySelectorAll(':scope > p.muted,:scope > .mw22-chat-loading').forEach(p=>p.remove());h.append(node);
+    h.querySelectorAll(':scope > p.muted,:scope > .mw22-chat-loading').forEach(p=>p.remove());h.append(node);mw25Albums();
     if(item.failed)paintPendingFailure(node,item);
     else h.scrollTop=h.scrollHeight;
   }
@@ -136,7 +136,7 @@ window.MWV11=(()=>{
     if(p.file&&!p.media)p.media=await uploadAttachment(null,scope,p.peer,p.file,uid);
     if(item.cancelled){if(p.media?.attachment_path)await DB.storage.from('mw-chat').remove([p.media.attachment_path]);return null;}
     if(!active())throw Error('Akkaunt o‘zgardi');
-    const data={id:item.id,body:item.body,[authorKey]:uid,reply_to:p.reply||null,...(p.media||{})};
+    const data={id:item.id,body:item.body,[authorKey]:uid,reply_to:p.reply||null,...(p.album?{album_id:p.album}:{}),...(p.media||{})};
     if(scope==='dm')data.recipient_id=p.peer;
     if(scope==='group')data.group_id=p.peer;
     item.committing=true;
@@ -168,9 +168,10 @@ window.MWV11=(()=>{
     const list=files.length?files:[null];
     const pendingBytes=[...pendingSends.values()].reduce((n,x)=>n+(x.payload?.file?.size||0),0);
     if(pendingSends.size+list.length>50||pendingBytes+files.reduce((n,f)=>n+f.size,0)>50*1024*1024)throw Error(L('Yuborilmagan fayllar limiti to‘ldi','Слишком много неотправленных файлов','Too many unsent files'));
+    const album=files.length>1&&files.every(f=>f.type.startsWith('image/'))?crypto.randomUUID():null;
     const items=list.map((file,i)=>{
       const body=(i===0&&text)||(file?.type.startsWith('image/')?'Rasm':'Fayl: '+(file?.name||'Fayl'));
-      const id=beginPending(body,{scope,peer,reply:i===0?reply:null,file,media:null});
+      const id=beginPending(body,{scope,peer,reply:i===0?reply:null,file,media:null,album});
       return pendingSends.get(id);
     });
     // Clear the composer once the queue owns the original files; keep failed items for explicit retry.
@@ -335,9 +336,25 @@ window.MWV11=(()=>{
     }
   });
 
+  function mw25Albums(){
+    const h=document.getElementById('msgs');if(!h)return;
+    for(const album of [...h.querySelectorAll(':scope > .mw25-album')])album.replaceWith(...album.childNodes);
+    let run=[],key='';
+    function flush(){
+      if(run.length>1){const grid=document.createElement('div');grid.className='mw25-album'+(run[0].querySelector('.mine')||run[0].classList.contains('mine')?' mine':'');run[0].before(grid);for(const n of run)grid.append(n);}
+      run=[];key='';
+    }
+    for(const node of [...h.children]){
+      const b=node.matches('[data-mw25-album]')?node:node.querySelector('[data-mw25-album]');
+      const next=b?b.dataset.mw25Album+'|'+b.dataset.mw25Sender:'';
+      if(!next){flush();continue;}
+      if(key!==next){flush();key=next;}run.push(node);
+    }
+    flush();
+  }
   function afterRender(rows,scope,older=false){
     restorePending();
-    mw25Bottom();mw25PinBar();
+    mw25Bottom();mw25PinBar();mw25Albums();
     if(!rows?.length)return;
     if(!older){syncLastDate(rows);historySetup(rows,scope);}
     hydrateSharedMods().catch(console.warn);
@@ -541,6 +558,8 @@ window.MWV11=(()=>{
     const r=await DB.from('mw_chat_preferences').upsert(value,{onConflict:'user_id,thread_key'});
     if(r.error)console.warn('Mark read:',r.error.message);
     if(thread.startsWith('u:')){
+      const uid=authUser(),privacy=await DB.from('mw_chat_settings').select('share_read_receipts').eq('user_id',uid).maybeSingle();
+      if(privacy.error||privacy.data?.share_read_receipts===false||authUser()!==uid)return;
       const other_user_id=thread.slice(2);
       DB.from('mw_dm_reads').upsert({reader_id:authUser(),other_user_id,last_read_at:new Date().toISOString()},
         {onConflict:'reader_id,other_user_id'}).then(({error})=>{if(error)console.warn('DM read:',error.message)});
@@ -919,6 +938,7 @@ window.MWV11=(()=>{
       tile('clock','Vaqtinchalik ovozsiz','data-v11="mw25-mute" data-thread="'+esc(thread)+'"')+
       tile('folder',T(pref.archived?'unarch':'arch'),attrs+'archived"',pref.archived)+
       (inside?tile('image','Chat mediasi','data-v11="mw25-media" data-thread="'+esc(thread)+'"'):'')+
+      (inside&&group?tile('poll','So‘rovnomalar','data-mw25="polls" data-group="'+esc(thread.slice(2))+'"'):'')+
       (inside?'<div id="mwThemeOption" hidden></div>':remove)+(inside&&premiumThemes.has(document.querySelector('#msgs')?.dataset.mwTheme)?'<button type="button" class="mw-chat-menu-tile" data-v11="ambient-toggle" data-thread="'+esc(thread)+'"></button>':'')+'</div>');
     paintAmbient(document.querySelector('[data-v11="ambient-toggle"]'),!!ambient&&ambient.thread===S.chatId);
     const option=document.getElementById('mwThemeOption');
@@ -1155,7 +1175,7 @@ window.MWV11=(()=>{
       const id=node.dataset.v11Msg,m=existing.get(id);
       if(!m){(node.closest('.mw11-group-message')||node).remove();V.rows.delete(rxKey(scope,id));continue;}
       const old=V.rows.get(rxKey(scope,id));
-      if(!old||['body','edited_at','reply_to','attachment_path','attachment_name','attachment_type'].some(k=>old[k]!==m[k])){
+      if(!old||['body','edited_at','reply_to','attachment_path','attachment_name','attachment_type','album_id'].some(k=>old[k]!==m[k])){
         const html=scope==='group'?window.MWChat?.historyBubble?.(m,people[m.sender_id],[m])||bubble(m,scope,[m]):bubble(m,scope,[m]);
         const el=node.closest('.mw11-group-message')||node;el.insertAdjacentHTML('afterend',html);el.remove();
       }
