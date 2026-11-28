@@ -1,0 +1,34 @@
+name: MW v2.3 browser smoke tests
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      live:
+        description: Test deployed GitHub Pages instead of local checkout
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install --with-deps chromium firefox webkit
+      - name: Start local website
+        run: |
+          python3 -m http.server 4173 > /tmp/mw-server.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Run browser matrix
+        env:
+          MW_TEST_URL: ${{ inputs.live && 'https://minecraftworlduz.github.io/Web/' || 'http://127.0.0.1:4173/' }}
+        run: node tests/mw23-smoke.mjs
