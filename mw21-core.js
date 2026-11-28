@@ -4404,34 +4404,7 @@ window.addEventListener('submit',async ev=>{
       const text=String(new FormData(f).get('body')||'').trim();
       const files=window.MWV11?.selectedAttachments?.(f)||[];
       if(!text&&!files.length)return;
-      const mediaList=files.length?files:[null];
-      const sent=[];
-      const pending=window.MWV11?.beginPending?.(text||'Fayl');
-      try{
-      for(let i=0;i<mediaList.length;i++){
-        const media=mediaList[i]?await window.MWV11.uploadAttachment(f,'world','world',mediaList[i]):{};
-        const body=(i===0&&text)||(media.attachment_type==='image'?'Rasm':'Fayl: '+(media.attachment_name||'Fayl'));
-        const result=check(await DB.from('world_chat_messages').insert({
-          author_id:S.u.id,body,...media,
-          reply_to:i===0?(window.MWV11?.replyId?.('world','world')||null):null
-        }).select('id,author_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type').single());
-        sent.push(result);
-      }
-      window.MWV11?.finishPending?.(pending);
-      }catch(err){window.MWV11?.finishPending?.(pending,true);throw err;}
-      f.reset();window.MWV11?.clearAttachment?.(f);window.MWV11?.clearReply?.();
-      const msgs=$('#msgs');
-      if(msgs&&S.chatId==='world')for(const result of sent){
-        const html='<div class="world-message">'+
-          (window.MWV11?.bubble?.(result,'world',sent)||chatBubble(result.body,true,chatTime(result.created_at)))+'</div>';
-        if(window.MWV11?.appendDated)window.MWV11.appendDated(result,html);
-        else msgs.insertAdjacentHTML('beforeend',html);
-        window.MWV11?.afterRender?.([result],'world');
-        msgs.scrollTop=msgs.scrollHeight;
-      }
-      S.mwWorldTime=Date.now();S.mwWorldPreview='Siz: '+sent[sent.length-1].body.slice(0,65);chatRows();
-      worldUpdate({last_seen_at:new Date().toISOString()}).catch(console.warn);
-      mwMaybeExpireImages().catch(console.warn);
+      await window.MWV11.sendQueued('world','world',text,files,window.MWV11.replyId('world','world'));
     }
     else if(f.id==='badgeForm'){
       if(!requireUser())return;
@@ -4526,7 +4499,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=403').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=404').catch(console.warn);
   });
 }
 
