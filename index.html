@@ -6036,6 +6036,7 @@ async function conversation(id){
     }
   }
   const uid=S.u.id;
+  mwRefreshDmComposer(id).catch(console.warn);
   const [pResult,msgResult]=await Promise.all([
     users([id]),
     DB.from('messages').select('id,sender_id,recipient_id,body,created_at,edited_at,reply_to,attachment_path,attachment_name,attachment_type')
@@ -6049,10 +6050,11 @@ async function conversation(id){
   if(title)title.innerHTML='<strong>'+e(p?.display_name||p?.username||'Suhbat')+tick(p)+'</strong>'+
     '<small>@'+e(p?.username||'...')+'</small>';
   const rows=msgResult.data.slice().reverse();
+  const sameRows=!!recent?.rows?.length&&recent.rows.length===rows.length&&rows.every((m,i)=>{const prev=recent.rows[i];return m.id===prev.id&&m.body===prev.body&&m.edited_at===prev.edited_at&&m.reply_to===prev.reply_to&&m.attachment_path===prev.attachment_path&&m.attachment_name===prev.attachment_name&&m.attachment_type===prev.attachment_type;});
   recentThreads.set(key,{rows,at:Date.now()});
   while(recentThreads.size>16)recentThreads.delete(recentThreads.keys().next().value);
   const msgs=$('#msgs');
-  if(msgs){
+  if(msgs&&!sameRows){
     msgs.innerHTML=(window.MWV11?.dated?.(rows,m=>window.MWV11?.bubble?.(m,'dm',rows)||
       chatBubble(m.body,m.sender_id===uid,chatTime(m.created_at)))||
       rows.map(m=>chatBubble(m.body,m.sender_id===uid,chatTime(m.created_at))).join(''))||'<p class="muted">Birinchi xabarni yuboring.</p>';
@@ -6060,11 +6062,11 @@ async function conversation(id){
     window.MWV11?.addThreadSearch?.();
     msgs.scrollTop=msgs.scrollHeight;
   }
+  window.MWV11?.addThreadSearch?.();
   markChatSeen(id);
   chatRows();
   mwFriendPresence(id,id).catch(console.warn);
   window.MWV11?.markRead?.('u:'+id).catch(console.warn);
-  mwRefreshDmComposer(id).catch(console.warn);
 }
 async function worldConversation(){
   if(!requireUser())return;
@@ -6410,22 +6412,40 @@ function mwStorageText(key){
  const labels={uz:{title:'Saytni tezroq ochish',body:'Sayt fayllarini brauzer xotirasida uzoqroq saqlashga ruxsat berasizmi?',yes:'Ruxsat berish',no:'Hozircha yo‘q',ok:'Brauzer xotirasi ruxsati berildi',fallback:'Oddiy kesh ishlashda davom etadi'},ru:{title:'Ускорить загрузку сайта',body:'Разрешить дольше хранить файлы сайта в памяти браузера?',yes:'Разрешить',no:'Не сейчас',ok:'Постоянное хранение разрешено',fallback:'Обычный кэш продолжит работать'},en:{title:'Load the site faster',body:'Allow site files to stay in browser storage longer?',yes:'Allow',no:'Not now',ok:'Persistent storage enabled',fallback:'Normal caching remains enabled'}};
  return labels[S.lang]?.[key]||labels.uz[key];
 }
+const MW_STORAGE_OFFER_KEY='mw-storage-asked-v2';
+let mwStorageChecking=false,mwStorageShown=false;
 async function mwOfferStorage(){
- if(!navigator.storage?.persist||!navigator.storage?.persisted||document.getElementById('push-offer')||document.getElementById('mw-storage-offer'))return;
- try{if(localStorage.getItem('mw-storage-asked-v1')||await navigator.storage.persisted())return;}catch{return}
- const offer=document.createElement('aside');offer.id='mw-storage-offer';offer.className='mw-storage-offer';
- offer.innerHTML='<strong>'+e(mwStorageText('title'))+'</strong><p>'+e(mwStorageText('body'))+'</p><div class="buttons"><button type="button" class="btn small" data-storage-allow>'+e(mwStorageText('yes'))+'</button><button type="button" class="btn small ghost" data-storage-later>'+e(mwStorageText('no'))+'</button></div>';
- offer.addEventListener('click',async ev=>{
-  const button=ev.target.closest('[data-storage-allow],[data-storage-later]');if(!button)return;
-  try{localStorage.setItem('mw-storage-asked-v1','1');}catch{}
-  offer.remove();
-  if(button.hasAttribute('data-storage-allow')){
-   try{toast(mwStorageText(await navigator.storage.persist()?'ok':'fallback'));}catch{toast(mwStorageText('fallback'));}
-  }
- });
- document.body.append(offer);
+ if(mwStorageChecking||mwStorageShown||!navigator.storage?.persist||!navigator.storage?.persisted)return false;
+ mwStorageChecking=true;
+ const show=async()=>{
+   let asked=false;
+   try{asked=localStorage.getItem(MW_STORAGE_OFFER_KEY)==='1';}catch{}
+   if(asked||mwStorageShown||await navigator.storage.persisted())return false;
+   if(document.getElementById('mw-storage-offer'))return true;
+   document.getElementById('push-offer')?.remove();
+   const offer=document.createElement('aside');offer.id='mw-storage-offer';offer.className='mw-storage-offer';
+   offer.setAttribute('role','region');offer.setAttribute('aria-label',mwStorageText('title'));
+   offer.innerHTML='<strong>'+e(mwStorageText('title'))+'</strong><p>'+e(mwStorageText('body'))+'</p><div class="buttons"><button type="button" class="btn small" data-storage-allow>'+e(mwStorageText('yes'))+'</button><button type="button" class="btn small ghost" data-storage-later>'+e(mwStorageText('no'))+'</button></div>';
+   offer.addEventListener('click',async ev=>{
+     const button=ev.target.closest('[data-storage-allow],[data-storage-later]');if(!button||button.disabled)return;
+     offer.querySelectorAll('button').forEach(b=>b.disabled=true);
+     if(button.hasAttribute('data-storage-allow')){
+       try{toast(mwStorageText(await navigator.storage.persist()?'ok':'fallback'));}catch{toast(mwStorageText('fallback'));}
+     }
+     offer.remove();offerPush();
+   });
+   document.body.append(offer);
+   mwStorageShown=true;
+   // Remember that the offer was displayed, even when dismissed by reloading.
+   try{localStorage.setItem(MW_STORAGE_OFFER_KEY,'1');}catch{}
+   return true;
+ };
+ try{return navigator.locks?.request?await navigator.locks.request('mw-storage-offer-v2',show):await show();}
+ catch(err){console.warn('Persistent storage:',err);return false;}
+ finally{mwStorageChecking=false;}
 }
 function offerPush(){
+  if(document.getElementById('mw-storage-offer'))return;
   if(!pushSupported()||Notification.permission!=='default'||!notificationEnabled()||localStorage.getItem('mw-push-asked-v1'))return;
   if(document.getElementById('push-offer'))return;
   const offer=document.createElement('aside');
@@ -7331,7 +7351,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=27').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=28').catch(console.warn);
   });
 }
 
@@ -7363,7 +7383,7 @@ async function mwFriendPresence(peer,thread){
   small.textContent=minutes<2?'Onlayn':'Oxirgi marta: '+formatted;
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mwPingPresence().catch(console.warn)});
-setInterval(()=>{mwPingPresence().catch(console.warn);if(S.page==='chat'&&S.chatId&&S.chatId!=='world'&&!S.chatId.startsWith('g:'))mwFriendPresence(S.chatId,S.chatId).catch(console.warn)},60000);
+setInterval(()=>{if(document.hidden)return;mwPingPresence().catch(console.warn);if(S.page==='chat'&&S.chatId&&S.chatId!=='world'&&!S.chatId.startsWith('g:'))mwFriendPresence(S.chatId,S.chatId).catch(console.warn)},60000);
 
 
 const mwPageStack=[],mwDialogStack=[];
@@ -7532,8 +7552,7 @@ function mwInstallBackGuard(){
   if(same&&Number.isFinite(resume.y)&&page!=='chat')requestAnimationFrame(()=>window.scrollTo(0,resume.y));
   mwInitialNavigation=false;
   mwSaveResume();
-  offerPush();
-  mwOfferStorage().catch(console.warn);
+  mwOfferStorage().then(shown=>{if(!shown)offerPush();}).catch(console.warn);
   mwPageStack.length=0;
   mwPingPresence().catch(console.warn);
   scheduleFastPrefetch();
@@ -7578,6 +7597,6 @@ function mwInstallBackGuard(){
 </script>
 <script src="./mw-live-chat.js?v=groups36"></script>
 <script src="./chat-landscapes.js?v=2"></script>
-<script src="./mw-v11.js?v=21"></script>
+<script src="./mw-v11.js?v=22"></script>
 </body>
 </html>
