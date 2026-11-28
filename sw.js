@@ -1,7 +1,7 @@
-const CACHE='mw-public-shell-winter-v413';
+const CACHE='mw-public-shell-winter-v414';
 const SCOPE=self.registration.scope;
 const INDEX=new URL('./index.html',SCOPE).href;
-const PUBLIC_ASSETS=['./assets/winter-logo-192.png?v=21','./favicon.ico?v=21','./manifest.webmanifest','./winter.css?v=20.2','./mw21-base.css?v=1','./mw21-layout.css?v=231','./mw21-core.js?v=413','./assets/winter-mountains.webp','./mw-live-chat.js?v=408','./chat-landscapes.js?v=231','./mw-v11.js?v=411','./mw24.js?v=411','./mw24.css?v=412','./mw25.js?v=412'].map(path=>new URL(path,SCOPE).href);
+const PUBLIC_ASSETS=['./assets/winter-logo-192.png?v=21','./favicon.ico?v=21','./manifest.webmanifest','./winter.css?v=20.2','./mw21-base.css?v=1','./mw21-layout.css?v=231','./mw21-core.js?v=414','./assets/winter-mountains.webp','./mw-live-chat.js?v=408','./chat-landscapes.js?v=231','./mw-v11.js?v=414','./mw24.js?v=411','./mw24.css?v=414','./mw25.js?v=414'].map(path=>new URL(path,SCOPE).href);
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
