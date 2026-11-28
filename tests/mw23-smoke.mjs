@@ -24,6 +24,18 @@ for(const [name,engine,options] of configs){
   await page.locator('nav.bottom button[data-go="chat"]').waitFor({state:'visible'});
   assert(await page.locator('nav.bottom button').count()>=5);
   await page.locator('[data-mw24="search"]').waitFor({state:'visible'});
+  for(const width of [320,360,390,430]){
+    const sample=await browser.newContext({viewport:{width,height:800}});
+    try{
+      const p=await sample.newPage();await p.goto(base,{waitUntil:'domcontentloaded'});
+      const result=await p.locator('.top').evaluate(h=>{
+        const box=s=>h.querySelector(s).getBoundingClientRect();
+        const brand=box('.brand-word'),version=box('.version-pill'),actions=box('.head-actions'),header=h.getBoundingClientRect();
+        return Math.max(brand.right,version.right)<=actions.left+1&&actions.right<=header.right+1&&brand.bottom<=version.top+1;
+      });
+      assert(result,'Header overlap at '+width+'px');
+    }finally{await sample.close();}
+  }
   const layout=await page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth}));
   assert(layout.width<=layout.viewport+2,'Horizontal overflow: '+JSON.stringify(layout));
   // Isolated layout fixture; no production account or private messages required.
