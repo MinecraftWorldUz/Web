@@ -284,3 +284,26 @@ html.mw-page-hidden .winter-flake,html.mw-page-hidden #msgs .mw-theme-particle{a
 @media(min-width:761px) and (max-width:1100px){.chatlayout{grid-template-columns:minmax(210px,260px) minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.mw22-chat-loading i{animation:none;background:#29475c}}
 html.mw-page-hidden .mw22-chat-loading i,html.mw-page-hidden #msgs[data-mw-theme]{animation-play-state:paused!important}
+
+/* v2.3.1: keep chat background static; animate only a few tiny composited particles. */
+#app.mw11-chat-page #msgs[data-mw-theme]{
+ animation:none!important;
+ background-attachment:scroll!important;
+ background-position:center!important;
+ background-size:cover!important;
+}
+#app.mw11-chat-page #msgs .mw-theme-particles{
+ pointer-events:none!important; margin:0!important; padding:0!important;
+}
+#app.mw11-chat-page #msgs .mw-theme-particle{
+ filter:none!important; box-shadow:none!important; text-shadow:none!important;
+ animation-name:mwWeatherDrop!important; animation-timing-function:linear!important;
+ will-change:transform; opacity:.65;
+}
+body:has(#app.mw11-chat-page) #winterSnow{display:none!important}
+body:has(#app.mw11-chat-page) .winter-flake{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){
+ #app.mw11-chat-page #msgs .mw-theme-particles{display:none!important}
+ #app.mw11-chat-page #msgs .mw-theme-particle{animation:none!important}
+}
+html.mw-page-hidden #app.mw11-chat-page #msgs .mw-theme-particle{animation-play-state:paused!important}
