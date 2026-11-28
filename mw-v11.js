@@ -90,7 +90,7 @@ window.MWV11=(()=>{
     const h=document.getElementById('msgs');if(!h||item.thread!==pendingThread()||S.page!=='chat'||h.querySelector('[data-pending-id="'+item.id+'"]'))return;
     const node=document.createElement('div');node.className='bubble mine mw11-bubble';node.dataset.pendingId=item.id;
     node.innerHTML='<div class="bubble-body">'+esc(item.body)+'</div><div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda" aria-label="Yuborilmoqda"></span></small></div>';
-    h.querySelectorAll(':scope > p.muted').forEach(p=>p.remove());h.append(node);
+    h.querySelectorAll(':scope > p.muted,:scope > .mw22-chat-loading').forEach(p=>p.remove());h.append(node);
     if(item.failed)paintPendingFailure(node,item);
     else h.scrollTop=h.scrollHeight;
   }
@@ -98,6 +98,7 @@ window.MWV11=(()=>{
     const mark=node.querySelector('.mw-pending-clock');if(mark){mark.className='';mark.textContent=' !';mark.title=L('Yuborilmadi','Не отправлено','Not sent');}
     if(item?.payload&&!node.querySelector('.mw21-retry')){
       const btn=document.createElement('button');btn.type='button';btn.className='mw21-retry';btn.dataset.v11='retry-pending';btn.dataset.id=item.id;btn.textContent=L('Qayta yuborish','Отправить повторно','Retry sending');node.append(btn);
+      const discard=document.createElement('button');discard.type='button';discard.className='mw21-retry mw22-discard';discard.dataset.v11='discard-pending';discard.dataset.id=item.id;discard.textContent=L('Olib tashlash','Убрать','Discard');node.append(discard);
     }
   }
   function beginPending(body,payload=null){
@@ -116,9 +117,12 @@ window.MWV11=(()=>{
     if(!navigator.onLine)throw Error(L('Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'));
     const scope=p.scope,table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages',authorKey=scope==='world'?'author_id':'sender_id';
     const active=()=>authUser()===uid&&pendingSends.get(item.id)===item;
-    const known=check(await DB.from(table).select('*').eq('id',item.id).eq(authorKey,uid).maybeSingle());
-    if(!active())throw Error('Akkaunt o‘zgardi');
-    if(known)return known;
+    if(item.attempted){
+      const known=check(await DB.from(table).select('*').eq('id',item.id).eq(authorKey,uid).maybeSingle());
+      if(!active())throw Error('Akkaunt o‘zgardi');
+      if(known)return known;
+    }
+    item.attempted=true;
     if(p.file&&!p.media)p.media=await uploadAttachment(null,scope,p.peer,p.file,uid);
     if(!active())throw Error('Akkaunt o‘zgardi');
     const data={id:item.id,body:item.body,[authorKey]:uid,reply_to:p.reply||null,...(p.media||{})};
@@ -179,7 +183,7 @@ window.MWV11=(()=>{
     if(!holder)return;
     if(m.id&&(forgotten.has(forgetKey(S.chatId?.startsWith('g:')?'group':S.chatId==='world'?'world':'dm',m.id))||holder.querySelector('[data-v11-msg="'+m.id+'"]')))return;
     const nearBottom=holder.scrollHeight-holder.scrollTop-holder.clientHeight<120;
-    holder.querySelectorAll(':scope > p.muted').forEach(p=>p.remove());
+    holder.querySelectorAll(':scope > p.muted,:scope > .mw22-chat-loading').forEach(p=>p.remove());
     const key=chatDateKey(m.created_at);
     const prev=holder.dataset.mw11LastDay||'';
     holder.insertAdjacentHTML('beforeend',(key&&key!==prev?dateMarker(m.created_at):'')+html);
@@ -911,6 +915,7 @@ window.MWV11=(()=>{
       if(act==='options')return chatOptions(a.dataset.thread,!!a.closest('#conversation'));
       if(act==='cancel-delete'){close();return;}
       if(act==='retry-pending')return retryPending(id,a);
+      if(act==='discard-pending'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.retrying)finishPending(id);return;}
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='theme-open')return themePicker(a.dataset.thread);
       if(act==='theme-select')return selectTheme(a.dataset.thread,a.dataset.theme);
@@ -1072,7 +1077,8 @@ window.MWV11=(()=>{
       if(!lastRow||new Date(m.created_at)>=new Date(lastRow.created_at))appendDated(m,html);
     }
     if(nearBottom)holder.scrollTop=holder.scrollHeight;
-    afterRender(latest,scope,true);
+    holder.querySelector('.mw22-chat-loading')?.remove();
+    afterRender([...new Map([...existing.values(),...latest].map(m=>[m.id,m])).values()],scope,true);
     if(scope==='dm')mwRefreshDmComposer(thread).catch(console.warn);
   }
   function addThreadSearch(){
