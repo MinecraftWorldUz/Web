@@ -15,12 +15,13 @@ async function privacy(){
  dialog('Maxfiylik va xavfsizlik','<div class="settings-stack"><div class="mw24-menu">'+menuRow('sessions','Faol qurilmalar')+menuRow('safety','Bloklanganlar va shikoyatlar')+'</div><h3>Ruxsatlar</h3><div id="mw24PrivacyPerm" class="settings-row"><p class="muted">Yuklanmoqda...</p></div></div>');
  const holder=q('#mw24PrivacyPerm');
  try{
- const data=read(await DB.from('mw_chat_settings').select('require_group_approval').eq('user_id',user).maybeSingle());
+ const data=read(await DB.from('mw_chat_settings').select('require_group_approval,discoverable,show_activity,share_typing').eq('user_id',user).maybeSingle());
  if(!holder?.isConnected||uid()!==user)return;
- holder.innerHTML='<label class="mw-setting-line"><span class="mw24-menu-icon">'+ico('users',21)+'</span><span class="mw-setting-copy"><strong>Guruhga qo‘shish ruxsati</strong><small>Yoqilsa, avval sizdan ruxsat so‘raladi.</small></span><input class="mw-setting-toggle" type="checkbox" role="switch" id="mwGroupApprovalSetting" '+(data?.require_group_approval!==false?'checked':'')+'></label>';
+ holder.innerHTML='<label class="mw-setting-line"><span class="mw24-menu-icon">'+ico('users',21)+'</span><span class="mw-setting-copy"><strong>Guruhga qo‘shish ruxsati</strong><small>Yoqilsa, avval sizdan ruxsat so‘raladi.</small></span><input class="mw-setting-toggle" type="checkbox" role="switch" id="mwGroupApprovalSetting" '+(data?.require_group_approval!==false?'checked':'')+'></label>'+[['discoverable','Qidiruvda ko‘rinish',data?.discoverable!==false],['show_activity','Onlayn holatini ko‘rsatish',data?.show_activity===true],['share_typing','Yozmoqda holatini ko‘rsatish',data?.share_typing===true]].map(([field,label,on])=>'<label class="mw-setting-line mw25-setting"><span class="mw24-menu-icon">'+ico(field==='discoverable'?'eye':'shield',20)+'</span><span class="mw-setting-copy"><strong>'+esc(label)+'</strong><small>'+(field==='discoverable'?'Akkaunt qidiruvi':'Faqat o‘zaro obuna bo‘lganlar uchun')+'</small></span><input class="mw-setting-toggle" type="checkbox" role="switch" data-mw25-privacy="'+field+'" '+(on?'checked':'')+'></label>').join('');
  }catch(err){if(holder?.isConnected)holder.textContent='Ruxsatlarni yuklab bo‘lmadi.';}
 }
 
+document.addEventListener('change',async ev=>{const b=ev.target,field=b.dataset.mw25Privacy,user=uid();if(!user||!['discoverable','show_activity','share_typing'].includes(field))return;const value=b.checked;b.disabled=true;try{read(await DB.from('mw_chat_settings').upsert({user_id:user,[field]:value},{onConflict:'user_id'}));toast('Sozlama saqlandi');}catch(err){b.checked=!value;toast(err.message||'Xatolik');}finally{b.disabled=false;}});
 const safeId=v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v||'');
 let searchSeq=0,searchTimer=0;
 async function sessions(){
@@ -94,6 +95,23 @@ async function searchNow(input){
  const groupRows=groups.sort(rank).map(x=>{const badge=verifiedGroups.get(x.id);return searchRow('open-group',x.id,searchPhoto(x.avatar_url,'users','group'),esc(x.name)+(badge?tick({verified:true,verified_until:badge.verified_until}):''),'@'+esc(x.username||'')+' · Ommaviy guruh',desc(x.bio));});
  holder.innerHTML=searchSection('Modlar','package',modRows,m.error?'Yuklab bo‘lmadi':'Mod topilmadi')+searchSection('Akkauntlar','user',personRows,!user?'Akkauntlarni qidirish uchun kiring.':p.error||prefs.error?'Yuklab bo‘lmadi':'Akkaunt topilmadi')+searchSection('Ommaviy guruhlar','users',groupRows,g.error?'Yuklab bo‘lmadi':'Guruh topilmadi');
 }
+async function history(id){
+ const box=q('#mw25History');if(!box||box.dataset.id!==id)return;
+ const result=await DB.from('mw25_mod_history').select('title,game_version,recorded_at').eq('mod_id',id).order('recorded_at',{ascending:false}).limit(20);
+ if(!box.isConnected)return;if(result.error){box.textContent='Tarixni yuklab bo‘lmadi.';return;}
+ box.innerHTML=(result.data||[]).map(x=>'<div class="mw25-history-row"><span>'+ico('clock',17)+'</span><div><b>'+esc(x.title)+'</b><small>'+esc(x.game_version||'')+' · '+esc(fmt(x.recorded_at))+'</small></div></div>').join('')||'<p class="muted">Hali tarix yo‘q.</p>';
+}
+async function cacheSettings(){
+ dialog('Xotira boshqaruvi','<div id="mw25Cache" class="settings-stack"><p>Yuklanmoqda...</p></div>');const box=q('#mw25Cache');
+ let size=0;try{const x=await navigator.storage?.estimate?.();size=x?.usage||0;}catch{}
+ if(!box?.isConnected)return;
+ box.innerHTML='<div class="settings-row"><b>Saytning taxminiy xotirasi</b><strong>'+esc((size/1048576).toFixed(1))+' MB</strong></div>'+menuRow('cache-clear','Vaqtinchalik keshni tozalash','','trash')+'<small>Akkaunt, xabarlar va qoralamalar o‘chirilmaydi.</small>';
+}
+async function cacheClear(){
+ if(!await mwConfirm('Faqat vaqtinchalik sayt keshini tozalaysizmi?'))return;
+ if('caches' in window)for(const key of await caches.keys())if(key.startsWith('mw-public-shell-'))await caches.delete(key);
+ invalidateProfileData();toast('Vaqtinchalik kesh tozalandi');await cacheSettings();
+}
 async function ratings(id){
  if(!safeId(id))return;const holder=q('#mw24Rating');if(!holder||holder.dataset.id!==id)return;const user=uid();
  const [sum,own]=await Promise.all([DB.rpc('mw24_rating_summary',{p_mod:id}),user?DB.from('mw24_mod_ratings').select('stars').eq('mod_id',id).eq('user_id',user).maybeSingle():Promise.resolve({data:null})]);
@@ -129,7 +147,7 @@ document.addEventListener('click',ev=>{
  const navigation=['privacy','sessions','safety','search','open-mod','open-person','open-group','clear-search'].includes(act);
  if(!navigation)b.disabled=true;
  const work=async()=>{
- if(act==='privacy')return privacy();if(act==='sessions')return sessions();if(act==='signout-others')return signoutOthers();
+ if(act==='cache')return cacheSettings();if(act==='cache-clear')return cacheClear();if(act==='privacy')return privacy();if(act==='sessions')return sessions();if(act==='signout-others')return signoutOthers();
  if(act==='safety')return safety();if(act==='block')return block(id);
  if(act==='unblock'){await block(id);return safety();}
  if(act==='clear-search'){const input=q('#mw24Search');if(input){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}return;}
@@ -140,5 +158,5 @@ document.addEventListener('click',ev=>{
  };
  work().catch(err=>toast(err.message||'Xatolik')).finally(()=>{activeActions.delete(b);b.disabled=false;});
 },true);
-return {ratings,stats,search,safety,sessions,privacy};
+return {ratings,stats,search,safety,sessions,privacy,history};
 })();
