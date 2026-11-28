@@ -4,6 +4,7 @@ const uid=()=>S.u?.id;
 const esc=x=>e(String(x??''));
 const valid=x=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x||'');
 const $=s=>document.querySelector(s);
+function clearProfileSnapshot(user){try{for(const key of Object.keys(localStorage))if(key.startsWith('mw_profile_v6:'+user+':'))localStorage.removeItem(key);}catch{}invalidateProfileData();}
 async function polls(g){
  if(!requireUser()||!valid(g))return;const user=uid();
  dialog('So‘rovnomalar','<div id="mw25Polls" class="settings-stack"><div class="mw25-skeleton"></div></div>');
@@ -31,7 +32,7 @@ async function saveCover(file){
  const old=check(await DB.from('profiles').select('mw25_cover_path').eq('id',user).single())?.mw25_cover_path;
  check(await DB.from('profiles').update({mw25_cover_path:path}).eq('id',user));
  if(old?.startsWith(user+'/cover-'))await DB.storage.from('avatars').remove([old]);
- if(uid()!==user)return;invalidateProfileData();close();await go('profile',user);toast('Muqova saqlandi');
+ if(uid()!==user)return;clearProfileSnapshot(user);close();await go('profile',user);toast('Muqova saqlandi');
 }
 const busy=new WeakSet();
 document.addEventListener('click',ev=>{
@@ -41,7 +42,7 @@ document.addEventListener('click',ev=>{
  const act=b.dataset.mw25,g=b.dataset.group,id=b.dataset.poll;
  (async()=>{
  if(act==='cover')return coverEdit();
- if(act==='cover-remove'){const user=uid();if(!user||!await mwConfirm('Muqovani olib tashlaysizmi?'))return;const old=check(await DB.from('profiles').select('mw25_cover_path').eq('id',user).single())?.mw25_cover_path;check(await DB.from('profiles').update({mw25_cover_path:null}).eq('id',user));if(old?.startsWith(user+'/cover-'))await DB.storage.from('avatars').remove([old]);if(uid()===user){invalidateProfileData();close();await go('profile',user);}return;}
+ if(act==='cover-remove'){const user=uid();if(!user||!await mwConfirm('Muqovani olib tashlaysizmi?'))return;const old=check(await DB.from('profiles').select('mw25_cover_path').eq('id',user).single())?.mw25_cover_path;check(await DB.from('profiles').update({mw25_cover_path:null}).eq('id',user));if(old?.startsWith(user+'/cover-'))await DB.storage.from('avatars').remove([old]);if(uid()===user){clearProfileSnapshot(user);close();await go('profile',user);}return;}
  if(!valid(g)||!uid())return;
  if(act==='group-link'){const gr=check(await DB.from('mw_groups').select('visibility').eq('id',g).single());if(gr.visibility!=='public')return;const url=new URL(location.pathname,location.origin);url.searchParams.set('group',g);if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(url.href);toast('Havola nusxalandi');return;}catch{}}dialog('Guruh havolasi','<input class="field" readonly value="'+esc(url.href)+'">');return;}
  if(act==='polls')return polls(g);
