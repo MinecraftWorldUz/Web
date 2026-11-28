@@ -17,7 +17,7 @@ window.MWV11=(()=>{
   function sharedBody(body){
     const match=String(body).match(/^Minecraft World · ([^\n]+?) · \[mod:([0-9a-f-]{36})\](?:\n([\s\S]*))?$/i);
     const legacy=!match&&String(body).match(/^Minecraft World · (.+) · Mod ID #(\d+)$/);
-    if(!match&&!legacy)return esc(body);
+    if(!match&&!legacy)return esc(body).replace(/(^|[\s(])(@[a-zA-Z0-9_]{2,32})(?=$|[^a-zA-Z0-9_])/g,(_,before,name)=>before+'<span class="mw25-mention">'+name+'</span>');
     const key=match?match[2]:'legacy:'+legacy[2],name=match?match[1]:legacy[1];
     return '<div class="mw-chat-mod-slot" data-shared-mod="'+esc(key)+'"><button class="mw-chat-mod-card" disabled><span class="mw-chat-mod-copy"><strong>'+esc(name)+'</strong><span class="muted">Yuklanmoqda...</span></span></button></div>'+(match?.[3]?'<div class="mw-chat-share-note">'+esc(match[3])+'</div>':'');
   }
@@ -516,7 +516,7 @@ window.MWV11=(()=>{
     if(!authUser())return;
     const uid=authUser();
     if(V.loadedFor&&V.loadedFor!==uid){V.rows.clear();V.reply=null;V.prefs.clear();V.filter='all';V.search='';}
-    const r=await DB.from('mw_chat_preferences').select('thread_key,muted,pinned,archived,last_read_at').eq('user_id',uid);
+    const r=await DB.from('mw_chat_preferences').select('thread_key,muted,muted_until,pinned,archived,last_read_at').eq('user_id',uid);
     if(r.error){console.warn(r.error);return}
     if(uid!==authUser())return;
     V.prefs=new Map((r.data||[]).map(x=>[x.thread_key,x]));
@@ -524,11 +524,11 @@ window.MWV11=(()=>{
     decorateInbox();
   }
   function getPref(thread){return V.prefs.get(thread)||{thread_key:thread,pinned:false,muted:false,archived:false,last_read_at:null}}
-  function isMuted(thread){return !!getPref(thread).muted}
+  function isMuted(thread){const p=getPref(thread);return !!p.muted||Date.parse(p.muted_until)>Date.now()}
   async function changePref(thread,field){
     if(!authUser())return;
-    const pref=getPref(thread),next={...pref,[field]:!pref[field]};
-    const save={user_id:authUser(),thread_key:thread,muted:!!next.muted,pinned:!!next.pinned,archived:!!next.archived,
+    const pref=getPref(thread),next={...pref,[field]:field==='muted'?!isMuted(thread):!pref[field]};if(field==='muted')next.muted_until=null;
+    const save={user_id:authUser(),thread_key:thread,muted:!!next.muted,muted_until:next.muted_until||null,pinned:!!next.pinned,archived:!!next.archived,
       last_read_at:next.last_read_at||null,updated_at:new Date().toISOString()};
     const r=await DB.from('mw_chat_preferences').upsert(save,{onConflict:'user_id,thread_key'});
     if(r.error)throw r.error;
@@ -915,7 +915,8 @@ window.MWV11=(()=>{
     const remove=group?(g?.owner_id===authUser()?tile('trash',L('Guruhni o‘chirish','Удалить группу','Delete group'),'data-mw="delete-group" data-id="'+esc(g.id)+'"',false,true):tile('logout',L('Guruhdan chiqish','Покинуть группу','Leave group'),'data-mw="leave-group" data-id="'+esc(thread.slice(2))+'"',false,true)):tile('trash',L('Chatni o‘chirish','Удалить чат','Delete chat'),'data-v11="delete-thread" data-thread="'+esc(thread)+'"',false,true);
     dialog(L('Chat sozlamalari','Настройки чата','Chat settings'),'<div class="mw-chat-menu-grid">'+
       tile('bookmark',T(pref.pinned?'unpin':'pin'),attrs+'pinned"',pref.pinned)+
-      tile('bell',T(pref.muted?'unmute':'mute'),attrs+'muted"',pref.muted)+
+      tile('bell',T(isMuted(thread)?'unmute':'mute'),attrs+'muted"',isMuted(thread))+
+      tile('clock','Vaqtinchalik ovozsiz','data-v11="mw25-mute" data-thread="'+esc(thread)+'"')+
       tile('folder',T(pref.archived?'unarch':'arch'),attrs+'archived"',pref.archived)+
       (inside?tile('image','Chat mediasi','data-v11="mw25-media" data-thread="'+esc(thread)+'"'):'')+
       (inside?'<div id="mwThemeOption" hidden></div>':remove)+(inside&&premiumThemes.has(document.querySelector('#msgs')?.dataset.mwTheme)?'<button type="button" class="mw-chat-menu-tile" data-v11="ambient-toggle" data-thread="'+esc(thread)+'"></button>':'')+'</div>');
@@ -996,6 +997,8 @@ window.MWV11=(()=>{
       if(act==='discard-pending'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.retrying)finishPending(id);return;}
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='ambient-toggle'){const current=S.chatId,thread=a.dataset.thread,id=document.querySelector('#msgs')?.dataset.mwTheme;if((thread===current||thread==='u:'+current)&&premiumThemes.has(id))toggleAmbient(a,id);return;}
+      if(act==='mw25-mute'){const thread=a.dataset.thread;dialog('Ovozsiz rejim','<div class="mw24-menu">'+[1,8,24].map(n=>'<button class="mw24-menu-row" data-v11="mw25-mute-save" data-thread="'+esc(thread)+'" data-hours="'+n+'">'+ico('clock',21)+'<span>'+n+' soat</span></button>').join('')+'</div>');return;}
+      if(act==='mw25-mute-save'){const thread=a.dataset.thread,hours=Number(a.dataset.hours),uid=authUser();if(!uid||![1,8,24].includes(hours))return;const until=new Date(Date.now()+hours*3600000).toISOString();check(await DB.from('mw_chat_preferences').upsert({user_id:uid,thread_key:thread,muted:false,muted_until:until},{onConflict:'user_id,thread_key'}));if(uid===authUser()){V.prefs.set(thread,{...getPref(thread),muted:false,muted_until:until});close();chatRows();decorateInbox();toast('Ovozsiz rejim yoqildi');}return;}
       if(act==='mw25-record')return mw25Record(a);
       if(act==='mw25-media')return mw25Media(a.dataset.thread);
       if(act==='mw25-media-open')return mw25OpenMedia(a);
@@ -1202,6 +1205,34 @@ window.MWV11=(()=>{
   }
   function mw25CancelRecording(){const state=mw25Recorder;if(state){state.cancelled=true;if(state.rec.state==='recording')state.rec.stop();state.stream.getTracks().forEach(t=>t.stop());}}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)mw25CancelRecording();});
+
+  let mw25ActivityPrefs=null,mw25ActivityUser=null,mw25ActivityAt=0,mw25TypingAt=0;
+  async function mw25Activity(typing=false){
+    const uid=authUser(),peer=S.chatId;
+    if(!uid||document.hidden||!navigator.onLine)return;
+    if(mw25ActivityUser!==uid||Date.now()-mw25ActivityAt>30000){
+      const result=await DB.from('mw_chat_settings').select('show_activity,share_typing').eq('user_id',uid).maybeSingle();
+      if(uid!==authUser()||result.error)return;
+      mw25ActivityUser=uid;mw25ActivityAt=Date.now();mw25ActivityPrefs=result.data||{};
+    }
+    const dm=S.page==='chat'&&/^[0-9a-f-]{36}$/i.test(peer||'')&&(innerWidth>760||S.mw11MobileOpen);
+    const pref=mw25ActivityPrefs||{};
+    if(typing){if(!dm||!pref.share_typing)return;
+      await DB.from('mw25_activity').upsert({user_id:uid,typing_peer:peer,typing_until:new Date(Date.now()+7000).toISOString()});
+    }else{
+      if(pref.show_activity)await DB.from('mw25_activity').upsert({user_id:uid});
+      if(!dm)return;
+      const head=document.querySelector('#conversation .mw11-head-name');if(!head)return;
+      const result=await DB.rpc('mw25_activity_read',{p:peer});
+      if(uid!==authUser()||peer!==S.chatId||!head.isConnected||result.error)return;
+      let status=head.querySelector('.mw25-activity');if(!status){status=document.createElement('small');status.className='mw25-activity';head.append(status);}
+      const v=result.data||{};
+      status.textContent=v.typing?'Yozmoqda...':v.online?'Onlayn':v.last_seen?'Oxirgi faollik: '+new Date(v.last_seen).toLocaleString('uz-UZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+      status.hidden=!status.textContent;
+    }
+  }
+  document.addEventListener('input',ev=>{if(ev.target.matches('#conversation .chat-compose [name="body"]')&&ev.target.value.trim()&&Date.now()-mw25TypingAt>3500){mw25TypingAt=Date.now();mw25Activity(true).catch(()=>{});}});
+  setInterval(()=>mw25Activity().catch(()=>{}),7000);
   function addThreadSearch(){
     const bar=document.querySelector('#conversation .chat-toolbar');
     if(bar&&!document.getElementById('mw11SearchToggle')){
