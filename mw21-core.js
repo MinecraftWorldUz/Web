@@ -25,6 +25,8 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 
 const ICONS={
+'volume-on':'<path d="M11 5 6 9H3v6h3l5 4V5Zm4 4a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>',
+'volume-off':'<path d="M11 5 6 9H3v6h3l5 4V5Zm5 4 6 6m0-6-6 6"/>',
 device:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/>',
 block:'<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
 'admin-add':'<path d="m12 2 9 4v6c0 5-4 9-9 10-5-1-9-5-9-10V6l9-4Z"/><path d="M8 12h8m-4-4v8"/>',
@@ -4524,7 +4526,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=402').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=403').catch(console.warn);
   });
 }
 
