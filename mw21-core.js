@@ -1268,45 +1268,55 @@ async function toggleFollow(id,button){
   }finally{mwProfileFollowBusy.delete(key);if(button?.isConnected)button.disabled=false;}
 }
 
-const ACCOUNT_STORE_KEY='mw_saved_accounts_v2';
+const ACCOUNT_STORE_KEY='mw_saved_accounts_v3';
+const MW_TAB_ACCOUNT_KEY='mw_saved_accounts_v2';
 const MW_OLD_ACCOUNT_KEY='mw_saved_accounts_v1';
-// Remove legacy long-lived extra refresh tokens from persistent browser storage.
-try{
- const old=localStorage.getItem(MW_OLD_ACCOUNT_KEY);
- if(old&&!sessionStorage.getItem(ACCOUNT_STORE_KEY))sessionStorage.setItem(ACCOUNT_STORE_KEY,old);
- localStorage.removeItem(MW_OLD_ACCOUNT_KEY);
-}catch(err){console.warn('Account storage migration:',err);}
 const ACCOUNT_MAX=5;
-// Saved accounts belong to this browser profile only. Never sync sessions
-// to the public database or expose them to other users.
+// Keep sessions on this browser only. Never store passwords or sync tokens to another device.
+let mwAccountStore=null;
+function mwAccountStorage(){
+  if(mwAccountStore)return mwAccountStore;
+  // Probe storage, because private/in-app browsers can expose an unusable localStorage.
+  for(const name of ['localStorage','sessionStorage']){
+    try{const store=window[name],key='mw-account-storage-probe';store.setItem(key,'1');if(store.getItem(key)!=='1')continue;store.removeItem(key);mwAccountStore=store;return store;}catch{}
+  }
+  throw Error('Brauzer akkauntlarni saqlashga ruxsat bermayapti.');
+}
+function mwCleanAccounts(items){
+  if(!Array.isArray(items))return [];
+  const seen=new Set();
+  return items.filter(a=>{
+    if(!a||typeof a.id!=='string'||!/^[0-9a-f-]{36}$/i.test(a.id)||typeof a.username!=='string'||typeof a.access_token!=='string'||!a.access_token||typeof a.refresh_token!=='string'||!a.refresh_token||seen.has(a.id))return false;
+    seen.add(a.id);return true;
+  }).slice(0,ACCOUNT_MAX).map(a=>({id:a.id,username:a.username,access_token:a.access_token,refresh_token:a.refresh_token}));
+}
+function mwReadAccountList(store,key){
+  try{const raw=store.getItem(key);return raw===null?null:mwCleanAccounts(JSON.parse(raw));}catch{return null;}
+}
+function mwMigrateAccounts(){
+  const store=mwAccountStorage();
+  if(mwReadAccountList(store,ACCOUNT_STORE_KEY)!==null)return;
+  let tab=[],legacy=[],temporary=[];
+  try{tab=mwReadAccountList(window.sessionStorage,MW_TAB_ACCOUNT_KEY)||[];temporary=mwReadAccountList(window.sessionStorage,ACCOUNT_STORE_KEY)||[];}catch{}
+  try{legacy=mwReadAccountList(window.localStorage,MW_OLD_ACCOUNT_KEY)||[];}catch{}
+  const entries=mwCleanAccounts([...tab,...temporary,...legacy]);
+  const raw=JSON.stringify(entries);store.setItem(ACCOUNT_STORE_KEY,raw);
+  if(store.getItem(ACCOUNT_STORE_KEY)!==raw)throw Error('Akkauntlar xotiraga yozilmadi');
+  // Retire old copies only after a verified write to permanent storage.
+  if(store===window.localStorage){try{window.sessionStorage.removeItem(MW_TAB_ACCOUNT_KEY);window.sessionStorage.removeItem(ACCOUNT_STORE_KEY);window.localStorage.removeItem(MW_OLD_ACCOUNT_KEY);}catch{}}
+}
 function savedAccounts(){
-  try{
-    const items=JSON.parse(sessionStorage.getItem(ACCOUNT_STORE_KEY)||'[]');
-    if(!Array.isArray(items))return [];
-    const seen=new Set();
-    return items.filter(a=>{
-      if(!a||typeof a.id!=='string'||!/^[0-9a-f-]{36}$/i.test(a.id)||
-          typeof a.username!=='string'||typeof a.access_token!=='string'||
-          typeof a.refresh_token!=='string'||seen.has(a.id))return false;
-      seen.add(a.id);return true;
-    }).slice(0,ACCOUNT_MAX);
-  }catch{return []}
+  try{mwMigrateAccounts();return mwReadAccountList(mwAccountStorage(),ACCOUNT_STORE_KEY)||[];}catch(error){console.warn('Account storage unavailable:',error);return [];}
 }
 function writeAccounts(items){
-  const clean=items.slice(0,ACCOUNT_MAX);
   try{
-    const serialized=JSON.stringify(clean);
-    sessionStorage.setItem(ACCOUNT_STORE_KEY,serialized);
-    // Important for Telegram in-app browsers: a failed write must not
-    // silently look like a successfully saved account.
-    const reread=sessionStorage.getItem(ACCOUNT_STORE_KEY);
-    if(reread!==serialized)throw Error('Storage did not persist account list');
+    const store=mwAccountStorage(),serialized=JSON.stringify(mwCleanAccounts(items));
+    store.setItem(ACCOUNT_STORE_KEY,serialized);
+    if(store.getItem(ACCOUNT_STORE_KEY)!==serialized)throw Error('Storage did not persist account list');
     return true;
-  }catch(error){
-    console.warn('Saved accounts storage failed:',error);
-    throw Error('Brauzer akkauntlarni saqlamadi. Brauzer xotirasi yoki maxfiy rejimni tekshiring.');
-  }
+  }catch(error){console.warn('Saved accounts storage failed:',error);throw Error('Brauzer akkauntlarni saqlamadi. Brauzer xotirasi yoki maxfiy rejimni tekshiring.');}
 }
+function mwAccountsPersistent(){try{return mwAccountStorage()===window.localStorage;}catch{return false;}}
 function rememberAccount(session,username=''){
   const user=session?.user;
   if(!user?.id||!session?.access_token||!session?.refresh_token)return false;
@@ -1343,7 +1353,7 @@ async function accountMenu(){
       (a.notSaved?'Saqlanmagan — qayta kirish kerak':
         a.id===active?'Hozirgi akkaunt':'Bosib almashtiring')+
       '</small></span>'+(a.id===active?ico('check',20):ico('arrow',18))+'</button>';
-    const remove="";
+    const remove=a.id===active?'':'<button type="button" class="mw24-icon-action" data-act="accountForget" data-id="'+e(a.id)+'" aria-label="Qurilmadan olib tashlash" title="Qurilmadan olib tashlash">'+ico('x',18)+'</button>';
     return '<div class="account-entry '+(a.id===active?'active':'')+'">'+row+remove+'</div>';
   }).join('');
   const add=items.length<ACCOUNT_MAX?
@@ -1357,7 +1367,7 @@ async function accountMenu(){
     '<div class="account-list">'+
     (rows||'<div class="empty">'+ico('user',28)+' Hali saqlangan akkaunt yo‘q</div>')+
     '</div><div class="account-footer">'+add+'</div>'+
-    '<p class="account-note">Akkauntlar shu brauzer oynasi ochiq turganda saqlanadi. Oyna yopilganda boshqa akkauntlarga qayta kirish kerak.</p>'
+    '<p class="account-note">'+(mwAccountsPersistent()?'Akkauntlar shu brauzerda saqlanadi. Umumiy qurilmada akkauntdan chiqing yoki uni ro‘yxatdan olib tashlang.':'Brauzer doimiy xotiraga yozishga ruxsat bermadi. Hozir akkauntlar faqat ushbu oyna davomida saqlanadi.')+'</p>'
   );
 }
 async function switchAccount(id){
@@ -3620,18 +3630,15 @@ window.addEventListener('online',()=>{mw21NetworkStatus();mw22ScheduleSync();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)mw22ScheduleSync();});
 mw21NetworkStatus();
 function mwStorageText(key){
- const labels={uz:{title:'Saytni tezroq ochish',body:'Sayt fayllarini brauzer xotirasida uzoqroq saqlashga ruxsat berasizmi?',yes:'Ruxsat berish',no:'Hozircha yo‘q',ok:'Brauzer xotirasi ruxsati berildi',fallback:'Oddiy kesh ishlashda davom etadi'},ru:{title:'Ускорить загрузку сайта',body:'Разрешить дольше хранить файлы сайта в памяти браузера?',yes:'Разрешить',no:'Не сейчас',ok:'Постоянное хранение разрешено',fallback:'Обычный кэш продолжит работать'},en:{title:'Load the site faster',body:'Allow site files to stay in browser storage longer?',yes:'Allow',no:'Not now',ok:'Persistent storage enabled',fallback:'Normal caching remains enabled'}};
+ const labels={uz:{title:'Saytni tezroq ochish',body:'Sayt keshi va shu qurilmadagi akkaunt seanslarini brauzer xotirasida uzoqroq saqlashga ruxsat berasizmi? Ruxsat bermasangiz ham sayt ishlaydi.',yes:'Ruxsat berish',no:'Hozircha yo‘q',ok:'Brauzer xotirasi ruxsati berildi',fallback:'Oddiy kesh ishlashda davom etadi'},ru:{title:'Ускорить загрузку сайта',body:'Разрешить дольше хранить файлы сайта в памяти браузера?',yes:'Разрешить',no:'Не сейчас',ok:'Постоянное хранение разрешено',fallback:'Обычный кэш продолжит работать'},en:{title:'Load the site faster',body:'Allow site files to stay in browser storage longer?',yes:'Allow',no:'Not now',ok:'Persistent storage enabled',fallback:'Normal caching remains enabled'}};
  return labels[S.lang]?.[key]||labels.uz[key];
 }
-const MW_STORAGE_OFFER_KEY='mw-storage-asked-v2';
 let mwStorageChecking=false,mwStorageShown=false;
 async function mwOfferStorage(){
  if(mwStorageChecking||mwStorageShown||!navigator.storage?.persist||!navigator.storage?.persisted)return false;
  mwStorageChecking=true;
  const show=async()=>{
-   let asked=false;
-   try{asked=localStorage.getItem(MW_STORAGE_OFFER_KEY)==='1';}catch{}
-   if(asked||mwStorageShown||await navigator.storage.persisted())return false;
+   if(mwStorageShown||await navigator.storage.persisted())return false;
    if(document.getElementById('mw-storage-offer'))return true;
    document.getElementById('push-offer')?.remove();
    const offer=document.createElement('aside');offer.id='mw-storage-offer';offer.className='mw-storage-offer';
@@ -3647,8 +3654,7 @@ async function mwOfferStorage(){
    });
    document.body.append(offer);
    mwStorageShown=true;
-   // Remember that the offer was displayed, even when dismissed by reloading.
-   try{localStorage.setItem(MW_STORAGE_OFFER_KEY,'1');}catch{}
+   // If declined, offer again on the next page load, not repeatedly in the same page.
    return true;
  };
  try{return navigator.locks?.request?await navigator.locks.request('mw-storage-offer-v2',show):await show();}
@@ -3761,7 +3767,7 @@ function notificationSetting(on){
 }
 async function settings(){
   if(!S.u){
-    dialog(t('settings'),`<div class="settings-stack">${winterSetting()}${notificationSetting(notificationEnabled()&&pushSupported()&&Notification.permission==='granted')}</div>`);
+    dialog(t('settings'),`<div class="settings-stack"><button class="mw24-menu-row" data-act="accounts">${ico('users',22)}<span>Akkauntlar</span><span>${ico('arrow',18)}</span></button>${winterSetting()}${notificationSetting(notificationEnabled()&&pushSupported()&&Notification.permission==='granted')}</div>`);
     return;
   }
   if(!requireUser())return;
@@ -4118,6 +4124,11 @@ window.addEventListener('click',async event=>{
       authBox(false,true);
     }
     else if(act==='accountSwitch')await switchAccount(id);
+    else if(act==='accountForget'){
+      if(id===S.u?.id)return;
+      if(!await mwConfirm('Bu akkaunt faqat shu qurilmaning ro‘yxatidan olib tashlansinmi?'))return;
+      forgetAccount(id);await accountMenu();
+    }
 
     else if(act==='accountProfile'){
       close();
@@ -4507,7 +4518,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=409').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=410').catch(console.warn);
   });
 }
 
