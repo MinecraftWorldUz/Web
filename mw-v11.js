@@ -982,19 +982,98 @@ window.MWV11=(()=>{
     const btn=form.querySelector('[type="submit"]');if(btn)btn.disabled=true;
     saveEdit(form).catch(err=>{console.error(err);toast(err.message)}).finally(()=>{if(btn)btn.disabled=false});
   },true);
+  function scopedMessages(scope,thread,uid,columns='*'){
+    let q=DB.from(scope==='world'?'world_chat_messages':scope==='group'?'mw_group_messages':'messages').select(columns);
+    if(scope==='group')q=q.eq('group_id',thread.slice(2));
+    if(scope==='dm')q=q.or('and(sender_id.eq.'+uid+',recipient_id.eq.'+thread+'),and(sender_id.eq.'+thread+',recipient_id.eq.'+uid+')');
+    return q;
+  }
+  async function searchContext(scope,thread,uid,m){
+    if(S.chatId!==thread||authUser()!==uid)return;
+    const node=document.querySelector('#msgs [data-v11-msg="'+m.id+'"]');
+    if(node){node.scrollIntoView({block:'center'});node.classList.add('mw-search-hit');setTimeout(()=>node.classList.remove('mw-search-hit'),1600);return;}
+    const title=L('Xabar atrofidagi suhbat','Контекст сообщения','Message context');
+    dialog(title,'<p id="mw22SearchContext" class="muted">'+esc(L('Yuklanmoqda...','Загрузка...','Loading...'))+'</p>');
+    const target=document.getElementById('mw22SearchContext');
+    try{
+      const q=()=>scopedMessages(scope,thread,uid,'id,body,created_at,'+(scope==='world'?'author_id':'sender_id'));
+      const [older,found,newer]=await Promise.all([
+        q().or('created_at.lt.'+m.created_at+',and(created_at.eq.'+m.created_at+',id.lt.'+m.id+')').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(8),
+        q().eq('id',m.id).maybeSingle(),
+        q().or('created_at.gt.'+m.created_at+',and(created_at.eq.'+m.created_at+',id.gt.'+m.id+')').order('created_at',{ascending:true}).order('id',{ascending:true}).limit(8)
+      ]);
+      if(!target?.isConnected||authUser()!==uid||S.chatId!==thread)return;
+      if(!check(found)){target.textContent=L('Xabar topilmadi.','Сообщение не найдено.','Message not found.');return;}
+      const rows=[...check(older).reverse(),found.data,...check(newer)];
+      const people=await users(rows.map(x=>x.sender_id||x.author_id));
+      if(!target.isConnected||authUser()!==uid||S.chatId!==thread)return;
+      const el=document.createElement('div');el.className='mw22-search-context';
+      el.innerHTML=rows.map(x=>{const p=people[x.sender_id||x.author_id];return '<article class="'+(x.id===m.id?'selected':'')+'"><small>'+esc(p?.display_name||p?.username||L('Ishtirokchi','Участник','Member'))+' · '+esc(new Date(x.created_at).toLocaleString(S.lang==='ru'?'ru-RU':S.lang==='en'?'en-US':'uz-UZ'))+'</small><div class="bubble-body">'+esc(x.body||'')+'</div></article>';}).join('');
+      target.replaceWith(el);el.querySelector('.selected')?.scrollIntoView({block:'center'});
+    }catch(err){if(target?.isConnected)target.textContent=ux(err.message||'Xatolik');}
+  }
   async function searchThread(input){
     const thread=S.chatId,uid=authUser(),value=input.value.trim(),box=document.getElementById('mw11ThreadResults');
-    if(!box||!uid)return;
+    if(!box||!uid||!thread)return;
     if(!value){box.hidden=true;box.replaceChildren();return;}
-    box.hidden=false;box.textContent='Qidirilmoqda...';
+    box.hidden=false;box.textContent=L('Qidirilmoqda...','Поиск...','Searching...');
     const scope=thread==='world'?'world':thread.startsWith('g:')?'group':'dm';
-    let query=DB.from(scope==='world'?'world_chat_messages':scope==='group'?'mw_group_messages':'messages').select('id,body,created_at');
-    if(scope==='group')query=query.eq('group_id',thread.slice(2));
-    if(scope==='dm')query=query.or('and(sender_id.eq.'+uid+',recipient_id.eq.'+thread+'),and(sender_id.eq.'+thread+',recipient_id.eq.'+uid+')');
-    const rows=check(await query.ilike('body','%'+value.replace(/[%_]/g,'')+'%').order('created_at',{ascending:false}).limit(60));
-    if(!input.isConnected||input.value.trim()!==value||S.chatId!==thread||authUser()!==uid)return;
-    box.innerHTML=rows.length?rows.map(m=>'<button type="button" class="mw-thread-result" data-result-id="'+esc(m.id)+'"><small>'+esc(new Date(m.created_at).toLocaleString())+'</small><span>'+esc(m.body||'')+'</span></button>').join(''):'<p class="muted">Xabar topilmadi.</p>';
-    box.querySelectorAll('[data-result-id]').forEach(b=>b.addEventListener('click',()=>{const n=document.querySelector('#msgs [data-v11-msg="'+b.dataset.resultId+'"]');if(n){n.scrollIntoView({block:'center'});n.classList.add('mw-search-hit');setTimeout(()=>n.classList.remove('mw-search-hit'),1600);}else{b.classList.add('mw-search-hit');}}));
+    const literal=value.slice(0,200).replace(/[\\%_]/g,c=>'\\'+c);
+    let cursor=null,busy=false,finished=false;
+    const alive=()=>input.isConnected&&box.isConnected&&input.value.trim()===value&&S.chatId===thread&&authUser()===uid;
+    const page=async()=>{
+      if(busy||finished||!alive())return;busy=true;
+      const old=box.querySelector('.mw22-search-more');if(old)old.disabled=true;
+      try{
+        let query=scopedMessages(scope,thread,uid,'id,body,created_at').ilike('body','%'+literal+'%');
+        if(cursor)query=query.or('created_at.lt.'+cursor.created_at+',and(created_at.eq.'+cursor.created_at+',id.lt.'+cursor.id+')');
+        const rows=check(await query.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(40));
+        if(!alive())return;
+        if(!cursor)box.replaceChildren();old?.remove();
+        for(const m of rows){
+          const button=document.createElement('button');button.type='button';button.className='mw-thread-result';button.innerHTML='<small>'+esc(new Date(m.created_at).toLocaleString(S.lang==='ru'?'ru-RU':S.lang==='en'?'en-US':'uz-UZ'))+'</small><span>'+esc(m.body||'')+'</span>';button.addEventListener('click',()=>searchContext(scope,thread,uid,m));box.append(button);
+        }
+        if(rows.length)cursor=rows[rows.length-1];
+        finished=rows.length<40;
+        if(!cursor)box.textContent=L('Xabar topilmadi.','Сообщение не найдено.','Message not found.');
+        if(!finished){const more=document.createElement('button');more.type='button';more.className='mw22-search-more';more.textContent=L('Yana natijalar','Ещё результаты','More results');more.addEventListener('click',page);box.append(more);}
+      }catch(err){if(alive()){if(old)old.disabled=false;else box.textContent=ux(err.message||'Xatolik');}}
+      finally{busy=false;}
+    };
+    await page();
+  }
+  async function syncVisible(){
+    const uid=authUser(),thread=S.chatId,holder=document.querySelector('#msgs');
+    if(!uid||!thread||!holder||S.page!=='chat'||(!S.mw11MobileOpen&&innerWidth<=760))return;
+    const scope=thread==='world'?'world':thread.startsWith('g:')?'group':'dm';
+    const active=()=>authUser()===uid&&S.chatId===thread&&S.page==='chat'&&holder.isConnected;
+    const nodes=[...holder.querySelectorAll('[data-v11-msg]')],ids=nodes.map(n=>n.dataset.v11Msg).filter(Boolean);
+    const q=()=>scopedMessages(scope,thread,uid);
+    const requests=[q().order('created_at',{ascending:false}).order('id',{ascending:false}).limit(scope==='group'?65:55)];
+    for(let i=0;i<ids.length;i+=80)requests.push(q().in('id',ids.slice(i,i+80)));
+    const results=await Promise.all(requests);if(!active())return;
+    const latest=check(results[0]).reverse(),existing=new Map(results.slice(1).flatMap(x=>check(x)).map(m=>[m.id,m]));
+    const people=scope==='group'?await users([...latest,...existing.values()].map(m=>m.sender_id)):{};
+    if(!active())return;
+    const nearBottom=holder.scrollHeight-holder.scrollTop-holder.clientHeight<120;
+    for(const node of nodes){
+      const id=node.dataset.v11Msg,m=existing.get(id);
+      if(!m){(node.closest('.mw11-group-message')||node).remove();V.rows.delete(rxKey(scope,id));continue;}
+      const old=V.rows.get(rxKey(scope,id));
+      if(!old||['body','edited_at','reply_to','attachment_path','attachment_name','attachment_type'].some(k=>old[k]!==m[k])){
+        const html=scope==='group'?window.MWChat?.historyBubble?.(m,people[m.sender_id],[m])||bubble(m,scope,[m]):bubble(m,scope,[m]);
+        const el=node.closest('.mw11-group-message')||node;el.insertAdjacentHTML('afterend',html);el.remove();
+      }
+    }
+    for(const m of latest)if(!holder.querySelector('[data-v11-msg="'+m.id+'"],[data-mw-history-id="'+m.id+'"]')){
+      const html=scope==='group'?window.MWChat?.historyBubble?.(m,people[m.sender_id],latest)||bubble(m,scope,latest):bubble(m,scope,latest);
+      // Previously loaded older messages remain in place; only insert newer items.
+      const last=holder.querySelectorAll('[data-v11-msg]');const lastNode=last[last.length-1];const lastRow=lastNode&&V.rows.get(rxKey(scope,lastNode.dataset.v11Msg));
+      if(!lastRow||new Date(m.created_at)>=new Date(lastRow.created_at))appendDated(m,html);
+    }
+    if(nearBottom)holder.scrollTop=holder.scrollHeight;
+    afterRender(latest,scope,true);
+    if(scope==='dm')mwRefreshDmComposer(thread).catch(console.warn);
   }
   function addThreadSearch(){
     const bar=document.querySelector('#conversation .chat-toolbar');
@@ -1074,5 +1153,5 @@ window.MWV11=(()=>{
     else refreshRoomReceipts(scope,rows).catch(console.warn);
   },10000);
 
-  return {sendQueued,resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
+  return {syncVisible,sendQueued,resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
