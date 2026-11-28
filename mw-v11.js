@@ -367,6 +367,7 @@ window.MWV11=(()=>{
   }
 
   const mimeTypes={
+    'audio/webm':['webm','file'],'audio/ogg':['ogg','file'],'audio/mp4':['m4a','file'],
     'image/jpeg':['jpg','image'],'image/png':['png','image'],
     'image/webp':['webp','image'],'image/gif':['gif','image'],
     'video/mp4':['mp4','video'],'video/webm':['webm','video'],
@@ -433,7 +434,7 @@ window.MWV11=(()=>{
     async function worker(){while(queue.length&&uid===authUser()){
       const m=queue.shift();
       const target=document.querySelector('.mw11-bubble[data-v11-msg="'+m.id+'"] .mw11-attachment');
-      if(!target||target.dataset.mw11Media!==m.attachment_path||target.querySelector('img,video,a[href]'))continue;
+      if(!target||target.dataset.mw11Media!==m.attachment_path||target.querySelector('img,video,audio,a[href]'))continue;
       let item=V.mediaCache.get(m.attachment_path),url=item?.until>Date.now()?item.url:null;
       if(!url){
         const result=await DB.storage.from('mw-chat').createSignedUrl(m.attachment_path,240);
@@ -447,7 +448,9 @@ window.MWV11=(()=>{
       if(uid!==authUser()||!target.isConnected||target.dataset.mw11Media!==m.attachment_path)continue;
       const name=esc(m.attachment_name||'Fayl');
       const href=esc(url);
-      if(m.attachment_type==='image'){
+      if(m.attachment_type==='file'&&/^Ovozli xabar(?:\.webm|\.ogg|\.m4a)?$/i.test(m.attachment_name||'')){
+        target.innerHTML='<audio class="mw25-voice" controls preload="none" src="'+href+'" aria-label="Ovozli xabar"></audio>';
+      }else if(m.attachment_type==='image'){
         target.innerHTML='<a href="'+href+'" target="_blank" rel="noopener noreferrer" aria-label="'+name+'">'+
           '<img class="mw11-image-message" src="'+href+'" alt="'+name+'" loading="lazy"></a>';
       }else if(m.attachment_type==='video'){
@@ -993,6 +996,7 @@ window.MWV11=(()=>{
       if(act==='discard-pending'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.retrying)finishPending(id);return;}
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='ambient-toggle'){const current=S.chatId,thread=a.dataset.thread,id=document.querySelector('#msgs')?.dataset.mwTheme;if((thread===current||thread==='u:'+current)&&premiumThemes.has(id))toggleAmbient(a,id);return;}
+      if(act==='mw25-record')return mw25Record(a);
       if(act==='mw25-media')return mw25Media(a.dataset.thread);
       if(act==='mw25-media-open')return mw25OpenMedia(a);
       if(act==='mw25-pin'){localStorage.setItem(mw25PinKey(),id);close();mw25PinBar();return;}
@@ -1164,6 +1168,40 @@ window.MWV11=(()=>{
     afterRender([...new Map([...existing.values(),...latest].map(m=>[m.id,m])).values()],scope,true);
     if(scope==='dm')mwRefreshDmComposer(thread).catch(console.warn);
   }
+  let mw25Recorder=null;
+  async function mw25Record(button){
+    if(mw25Recorder){if(mw25Recorder.rec.state==='recording')mw25Recorder.rec.stop();return;}
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Bu brauzer ovoz yozishni qo‘llamaydi');
+    const thread=S.chatId,uid=authUser(),form=button.closest('form');
+    if(!uid||!thread||!form)return;
+    button.disabled=true;
+    let stream;
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
+    finally{button.disabled=false;}
+    if(uid!==authUser()||thread!==S.chatId||!button.isConnected){stream.getTracks().forEach(t=>t.stop());return;}
+    const types=['audio/webm','audio/mp4','audio/ogg'];
+    const type=types.find(t=>MediaRecorder.isTypeSupported(t));
+    if(!type){stream.getTracks().forEach(t=>t.stop());throw Error('Ovoz formati qo‘llanmaydi');}
+    let rec;try{rec=new MediaRecorder(stream,{mimeType:type});}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}
+    const chunks=[],started=Date.now();
+    const state={rec,stream,uid,thread,cancelled:false};mw25Recorder=state;
+    const clean=()=>{clearTimeout(state.timer);stream.getTracks().forEach(t=>t.stop());if(mw25Recorder===state)mw25Recorder=null;button.classList.remove('recording');button.innerHTML=ico('mic',22);button.setAttribute('aria-label','Ovoz yozish');};
+    rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
+    rec.onerror=()=>{state.cancelled=true;clean();toast('Ovoz yozilmadi');};
+    rec.onstop=async()=>{clean();if(state.cancelled||uid!==authUser()||thread!==S.chatId||!form.isConnected||Date.now()-started<500)return;
+      const blob=new Blob(chunks,{type});if(!blob.size||blob.size>10485760){toast('Ovoz hajmi 10 MB dan oshmasin');return;}
+      const ext=type==='audio/mp4'?'m4a':type==='audio/ogg'?'ogg':'webm';
+      const file=new File([blob],'Ovozli xabar.'+ext,{type});
+      if(!await mwConfirm('Ovozli xabar yuborilsinmi?'))return;
+      if(uid!==authUser()||thread!==S.chatId)return;
+      const scope=thread==='world'?'world':thread.startsWith('g:')?'group':'dm',peer=scope==='group'?thread.slice(2):thread;
+      try{await sendQueued(scope,peer,'Ovozli xabar',[file],replyId(scope,thread));}catch(e){toast(e.message);}
+    };
+    rec.start();button.classList.add('recording');button.innerHTML=ico('stop',22);button.setAttribute('aria-label','Ovoz yozishni tugatish');
+    state.timer=setTimeout(()=>{if(rec.state==='recording')rec.stop();},60000);
+  }
+  function mw25CancelRecording(){const state=mw25Recorder;if(state){state.cancelled=true;if(state.rec.state==='recording')state.rec.stop();state.stream.getTracks().forEach(t=>t.stop());}}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)mw25CancelRecording();});
   function addThreadSearch(){
     const bar=document.querySelector('#conversation .chat-toolbar');
     if(bar&&!document.getElementById('mw11SearchToggle')){
@@ -1177,6 +1215,7 @@ window.MWV11=(()=>{
           ' multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,application/zip,application/x-zip-compressed">'+
         '</label><div class="mw11-attachment-preview" hidden></div>');
     }
+    if(form&&!form.querySelector('[data-v11="mw25-record"]'))form.insertAdjacentHTML('afterbegin','<button type="button" class="mw25-mic" data-v11="mw25-record" aria-label="Ovoz yozish">'+ico('mic',22)+'</button>');
     if(form&&!form.querySelector('[data-v11="emoji-open"]')){
       form.insertAdjacentHTML('afterbegin','<button type="button" class="mw11-emoji-trigger" data-v11="emoji-open" aria-label="Emoji">☺</button>');
       form.insertAdjacentHTML('beforebegin','<div class="mw11-emoji-panel" id="mw11EmojiPanel" hidden>'+
@@ -1218,13 +1257,14 @@ window.MWV11=(()=>{
     document.querySelector('#conversation .messages')?.scrollTo?.({top:100000,behavior:'instant'});
   }
   function backMobileThread(){
+    mw25CancelRecording();
     S.mw11MobileOpen=false;
     document.body.classList.remove('mw11-thread-mode');
     document.querySelector('#app')?.classList.remove('mw11-mobile-thread-open');
     clearReply();
     if(S.page==='chat')window.scrollTo(0,0);
   }
-  function resetAccountCache(){V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
+  function resetAccountCache(){mw25CancelRecording();V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
   function consumeLongPress(){
     if(!V.longPressTriggered)return false;
     V.longPressTriggered=false;
