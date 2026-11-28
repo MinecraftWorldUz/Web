@@ -564,11 +564,14 @@ window.MWV11=(()=>{
   async function menu(scope,id){
     const thread=S.chatId,m=await fetchMessage(scope,id);if(!m||S.chatId!==thread)return;
     V.activeMessage={scope,id};
-    const own=isMine(m,scope),emoji=['👍','❤️','😂','🔥','👏','😮','🎉','😢'];
+    const own=isMine(m,scope);
+    let moderator=false;
+    if(scope==='group'&&thread?.startsWith('g:')&&!m.is_join_event){const gid=thread.slice(2),g=window.MWChat?.groups?.().find(x=>x.id===gid);moderator=g?.owner_id===authUser();if(!moderator){const r=await DB.from('mw24_group_admins').select('user_id').eq('group_id',gid).eq('user_id',authUser()).maybeSingle();moderator=!!r.data;}if(S.chatId!==thread)return;}
+    const emoji=['👍','❤️','😂','🔥','👏','😮','🎉','😢'];
     const attrs=' data-id="'+esc(id)+'" data-scope="'+scope+'"';
     const action=(name,glyph,label,danger=false)=>'<button type="button" class="'+(danger?'danger-text':'')+'" data-v11="'+name+'"'+attrs+'>'+ico(glyph,18)+'<span>'+esc(label)+'</span></button>';
     dialog(L('Xabar amallari','Действия с сообщением','Message actions'),'<div class="mw11-compact-menu"><div class="mw11-emoji-row">'+emoji.map(em=>'<button type="button" data-v11="react"'+attrs+' data-emoji="'+em+'">'+em+'</button>').join('')+'</div><div class="mw11-actions">'+
-      action('reply','chat',T('reply'))+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+action('delete','trash',T('remove'),true)+'</div></div>');
+      action('reply','chat',T('reply'))+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+(!own?action('report-user','flag','Yuboruvchi ustidan shikoyat',true):'')+(moderator&&!own?action('moderate-delete','trash','Guruhdan xabarni o‘chirish',true):'')+action('delete','trash',T('remove'),true)+'</div></div>');
   }
   function editForm(scope,id,m){
     dialog(T('edit'),'<form id="mw11EditMessage" data-scope="'+scope+'" data-id="'+esc(id)+'">'+
@@ -926,6 +929,8 @@ window.MWV11=(()=>{
       const m=scope&&id?await fetchMessage(scope,id):null;
       if(act==='reply'&&m)return replyTo(m,scope);
       if(act==='edit'&&m&&isMine(m,scope))return editForm(scope,id,m);
+      if(act==='report-user'&&m){const sender=scope==='world'?m.author_id:m.sender_id;if(sender&&sender!==authUser())return report('user',sender);return;}
+      if(act==='moderate-delete'&&m&&scope==='group'&&S.chatId?.startsWith('g:')){if(!await mwConfirm('Xabarni guruhdan hamma uchun o‘chirasizmi?'))return;const thread=S.chatId;const deleted=check(await DB.from('mw_group_messages').delete().eq('id',id).eq('group_id',thread.slice(2)).select('id'));if(!deleted.length)throw Error('Ruxsat yo‘q');forgetMessage(scope,id);close();if(S.chatId===thread)await refreshThread();return;}
       if(act==='delete'&&m)return deleteMessage(scope,id);
       if(act==='copy'&&m){await navigator.clipboard.writeText(m.body||'');close();toast(T('copy'));return}
       if(act==='forward')return forwardMenu(scope,id);
