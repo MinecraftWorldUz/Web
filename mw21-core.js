@@ -891,7 +891,7 @@ function saveFeedCache(){
 function homeShell(){
   const saved=S.homeView==='saved';
   $('#app').innerHTML=`
-    <section class="hero compact-hero autumn-world-hero winter-hero" aria-label="Minecraft World 2.1">
+    <section class="hero compact-hero autumn-world-hero winter-hero" aria-label="Minecraft World 2.2">
       <div class="hero-copy">
         <h1>${ux('O‘yin dunyongni')}<br><span>${ux('kengaytir.')}</span></h1>
         <p>${ux('Eng qiziqarli Minecraft modlarini kashf et, saqla va do‘stlaring bilan bo‘lish.')}</p>
@@ -3132,6 +3132,11 @@ async function chats(){
   window.MWV11?.prepareChatScreen?.();
   const selected=S.chatId;
   const thread=(!S.mw11MobileOpen&&matchMedia('(max-width:760px)').matches)?Promise.resolve():selected==='world'?worldConversation():selected.startsWith('g:')?window.MWChat?.openGroup?.(selected.slice(2)):conversation(selected);
+  await Promise.all([thread,mw22RefreshInbox(request,owner)]);
+}
+async function mw22RefreshInbox(request=++chatListRequest,owner=S.u?.id){
+  if(!owner||S.page!=='chat')return;
+  const list=$('#chatRows'),scroll=list?.scrollTop||0;
   const messages={data:[]};
   for(let offset=0;;offset+=200){
     const page=check(await DB.rpc('mw21_inbox',{p_limit:200,p_offset:offset}));
@@ -3144,18 +3149,18 @@ async function chats(){
     .filter(id=>id&&id!==owner);
   if(S.chatId&&S.chatId!=='world'&&!S.chatId.startsWith('g:')&&!peers.includes(S.chatId))peers.unshift(S.chatId);
   S.chatPeers=peers;
+  S.chatUnread=new Set();
   for(const m of messages.data){
     if(m.recipient_id===owner&&S.chatId!==m.sender_id&&
       new Date(m.created_at)>new Date(chatSeen(m.sender_id)))S.chatUnread.add(m.sender_id);
   }
-  chatRows();
+  chatRows();if(list?.isConnected)list.scrollTop=scroll;
   updateChatBadge();
   users(peers).then(mp=>{
     if(S.page!=='chat'||request!==chatListRequest)return;
     S.chatUsers={...(S.chatUsers||{}),...mp};
-    chatRows();
+    chatRows();if(list?.isConnected)list.scrollTop=scroll;
   }).catch(console.warn);
-  await thread;
 }
 function chatTime(date){
   const d=new Date(date);
@@ -3451,7 +3456,9 @@ function listen(){
     .on('postgres_changes',{event:'INSERT',schema:'public',
       table:'world_chat_messages'},
       p=>{onIncomingWorld(p.new).catch(console.warn)})
-    .subscribe();
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages'},p=>{if(S.page==='chat'&&(p.new?.sender_id===S.u?.id||p.new?.recipient_id===S.u?.id))mw22ScheduleSync();})
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'mw_group_messages'},p=>{if(S.page==='chat'&&S.chatId==='g:'+p.new?.group_id)mw22ScheduleSync();})
+    .subscribe(status=>{if(status==='SUBSCRIBED')mw22ScheduleSync();});
 }
 function activityCard(n,people,groups={}){
  const group=groups[n.target_id];
@@ -3581,7 +3588,19 @@ function mw21NetworkStatus(){
  banner.textContent=ux('Internet aloqasi yo‘q');banner.hidden=navigator.onLine;
 }
 window.addEventListener('offline',mw21NetworkStatus);
-window.addEventListener('online',mw21NetworkStatus);
+let mw22SyncTimer=0,mw22SyncRunning=false,mw22LastSync=0;
+function mw22ScheduleSync(){
+  clearTimeout(mw22SyncTimer);
+  mw22SyncTimer=setTimeout(async()=>{
+    if(mw22SyncRunning||!navigator.onLine||document.hidden||!S.u||S.page!=='chat'||Date.now()-mw22LastSync<3000)return;
+    mw22SyncRunning=true;mw22LastSync=Date.now();
+    const uid=S.u.id;
+    try{await Promise.allSettled([mw22RefreshInbox(),window.MWChat?.load?.(),window.MWV11?.loadPrefs?.(),window.MWV11?.syncVisible?.()]);if(S.u?.id===uid)notificationCount().catch(console.warn);}
+    finally{mw22SyncRunning=false;}
+  },500);
+}
+window.addEventListener('online',()=>{mw21NetworkStatus();mw22ScheduleSync();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)mw22ScheduleSync();});
 mw21NetworkStatus();
 function mwStorageText(key){
  const labels={uz:{title:'Saytni tezroq ochish',body:'Sayt fayllarini brauzer xotirasida uzoqroq saqlashga ruxsat berasizmi?',yes:'Ruxsat berish',no:'Hozircha yo‘q',ok:'Brauzer xotirasi ruxsati berildi',fallback:'Oddiy kesh ishlashda davom etadi'},ru:{title:'Ускорить загрузку сайта',body:'Разрешить дольше хранить файлы сайта в памяти браузера?',yes:'Разрешить',no:'Не сейчас',ok:'Постоянное хранение разрешено',fallback:'Обычный кэш продолжит работать'},en:{title:'Load the site faster',body:'Allow site files to stay in browser storage longer?',yes:'Allow',no:'Not now',ok:'Persistent storage enabled',fallback:'Normal caching remains enabled'}};
@@ -4496,7 +4515,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=29').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=30').catch(console.warn);
   });
 }
 
