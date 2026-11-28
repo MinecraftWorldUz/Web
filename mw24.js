@@ -110,7 +110,7 @@ async function cacheSettings(){
 async function cacheClear(){
  if(!await mwConfirm('Faqat vaqtinchalik sayt keshini tozalaysizmi?'))return;
  if('caches' in window)for(const key of await caches.keys())if(key.startsWith('mw-public-shell-'))await caches.delete(key);
- invalidateProfileData();toast('Vaqtinchalik kesh tozalandi');await cacheSettings();
+ try{for(const key of Object.keys(localStorage))if(key.startsWith('mw_profile_v6:')||key.startsWith('mw_profile_cache_v5:'))localStorage.removeItem(key);}catch{}invalidateProfileData();toast('Vaqtinchalik kesh tozalandi');await cacheSettings();
 }
 async function ratings(id){
  if(!safeId(id))return;const holder=q('#mw24Rating');if(!holder||holder.dataset.id!==id)return;const user=uid();
