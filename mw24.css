@@ -1,0 +1,15 @@
+/* MW 2.4 responsive controls. */
+.mw24-stars{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}
+.mw24-stars button{font-size:29px;line-height:1.1;color:var(--muted,#9bacbc);padding:8px;background:transparent;border:0;cursor:pointer}
+.mw24-stars button.selected{color:#ffcc54}
+#mw24Rating{padding:14px;border:1px solid #ffffff24;border-radius:12px;margin:12px 0}
+#mw24Stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.mw24-stat{display:grid;gap:4px;border:1px solid #ffffff20;border-radius:10px;padding:12px;min-width:0}
+.mw24-stat b{font-size:20px;font-variant-numeric:tabular-nums}
+#mw24SearchResults .btn{white-space:normal;text-align:left;min-height:40px}
+.mw24-role-btn{font-size:11px;min-height:32px;padding:4px 7px}
+@media(max-width:760px),(prefers-reduced-motion:reduce){
+ .dialog,.chat-toolbar,.bottom{backdrop-filter:none!important}
+ .mw24-stat{padding:8px}
+}
+@media(prefers-reduced-motion:reduce){.mw24-stars button{transition:none!important}}
