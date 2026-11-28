@@ -472,10 +472,21 @@ window.MWV11=(()=>{
   const forgotten=new Set();
   function forgetKey(scope,id){return authUser()+'|'+scope+'|'+id;}
   function forgetMessage(scope,id){
-    forgotten.add(forgetKey(scope,id));V.rows.delete(rxKey(scope,id));
-    for(const entry of recentThreads.values())entry.rows=entry.rows.filter(m=>m.id!==id);
+    forgotten.add(forgetKey(scope,id));while(forgotten.size>2000)forgotten.delete(forgotten.values().next().value);V.rows.delete(rxKey(scope,id));
+    for(const [key,entry] of recentThreads)if(key.startsWith(authUser()+'|'))entry.rows=entry.rows.filter(m=>m.id!==id);
     const node=document.querySelector('#msgs [data-v11-msg="'+id+'"]');
     if(node)(node.closest('.mw11-group-message')||node).remove();
+  }
+  let remoteDeleteTimer=0;
+  function onRemoteDelete(scope,id){
+    if(!id||!authUser())return;
+    const known=V.rows.has(rxKey(scope,id))||[...recentThreads.entries()].some(([key,value])=>key.startsWith(authUser()+'|')&&value.rows.some(m=>m.id===id))||!!document.querySelector('#msgs [data-v11-msg="'+id+'"]');
+    if(!known)return;
+    const open=!!document.querySelector('#msgs [data-v11-msg="'+id+'"]');
+    forgetMessage(scope,id);
+    clearTimeout(remoteDeleteTimer);
+    const uid=authUser(),thread=S.chatId;
+    remoteDeleteTimer=setTimeout(()=>{if(uid!==authUser()||S.page!=='chat'||S.chatId!==thread)return;if(S.mw11MobileOpen||!matchMedia('(max-width:760px)').matches){if(open)refreshThread().catch(console.warn);}else chats().catch(console.warn);},300);
   }
   function deleteChoice(title,description,allowBoth,bothLabel,execute){
     dialog(title,'<form id="mw11DeleteChoice" class="mw11-delete-choice"><p>'+esc(description)+'</p>'+
@@ -948,5 +959,5 @@ window.MWV11=(()=>{
     else refreshRoomReceipts(scope,rows).catch(console.warn);
   },5000);
 
-  return {forgetMessage,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
+  return {forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
