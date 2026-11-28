@@ -118,3 +118,5 @@
 #mw25PinBar button{display:flex;align-items:center;gap:8px;color:#dcefff;background:transparent;border:0;padding:7px;min-width:0}
 #mw25PinBar button:first-child{flex:1;text-align:left;font-size:12px}
 .mw25-media{display:grid;gap:15px}.mw25-media h3{font-size:13px;margin:0 0 8px}.mw25-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.mw25-media-grid button{display:grid;place-items:center;gap:5px;min-width:0;aspect-ratio:1;border:0;border-radius:10px;overflow:hidden;background:#203d54;color:#bde2fa;padding:6px}.mw25-media-grid button:has(img){padding:0}.mw25-media-grid img{width:100%;height:100%;object-fit:cover}.mw25-media-grid small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+
+.mw25-mic{width:38px;height:38px;flex:none;border:0;background:transparent;color:#b6e0f7;display:grid;place-items:center;padding:0}.mw25-mic.recording{color:#ff7272;background:#ff727226;border-radius:50%}.mw25-voice{max-width:100%;width:230px;height:40px}.mw-profile-heading{min-width:0;gap:10px}.mw-chat-menu-tile svg{width:22px;height:22px}.mw24-menu-row svg{flex-shrink:0}
