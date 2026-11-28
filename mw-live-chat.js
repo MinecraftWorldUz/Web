@@ -375,7 +375,7 @@ window.MWChat=(()=>{
         <span><b>${label(map[m.user_id])}</b><small class="muted">${escape(presenceText(m.user_id))}</small></span>
       </button>
       ${m.user_id===group.owner_id?'<span class="mw-info-role">Egasi</span>':roles.has(m.user_id)?'<span class="mw-info-role">Admin</span>':''}
-      ${own&&m.user_id!==group.owner_id?`<button type="button" class="btn ghost mw24-role-btn" data-mw="role-toggle" data-id="${escape(id)}" data-user="${escape(m.user_id)}">${roles.has(m.user_id)?'Adminni olish':'Admin qilish'}</button>`:''}
+      ${own&&m.user_id!==group.owner_id?`<button type="button" class="mw24-icon-action mw24-role-btn" data-mw="role-toggle" data-id="${escape(id)}" data-user="${escape(m.user_id)}" aria-label="${roles.has(m.user_id)?'Admin huquqini olish':'Admin tayinlash'}" title="${roles.has(m.user_id)?'Admin huquqini olish':'Admin tayinlash'}">${ico(roles.has(m.user_id)?'admin-remove':'admin-add',20)}</button>`:''}
       ${moderator&&m.user_id!==uid&&m.user_id!==group.owner_id&&(own||!roles.has(m.user_id))?`<button type="button" class="mw11-kick" data-mw="kick" data-id="${escape(id)}"
         data-user="${escape(m.user_id)}" aria-label="A’zoni guruhdan chiqarish" title="Guruhdan chiqarish">${icon('x',18)}</button>`:''}
     </div>`).join('');
