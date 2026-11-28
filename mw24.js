@@ -54,28 +54,45 @@ async function block(id){
  else {if(!await mwConfirm('Bu akkauntni bloklaysizmi? U sizga shaxsiy xabar yubora olmaydi.'))return;read(await DB.from('blocks').upsert({blocker_id:user,blocked_id:id},{onConflict:'blocker_id,blocked_id',ignoreDuplicates:true}));toast('Akkaunt bloklandi');}
 }
 function search(){
- dialog('Umumiy qidiruv','<input id="mw24Search" type="search" class="field" maxlength="60" placeholder="Mod, ism, @username yoki guruh"><div id="mw24SearchResults" class="settings-stack"><p class="muted">Kamida 2 ta belgi kiriting.</p></div>');q('#mw24Search')?.focus();
+ dialog('Umumiy qidiruv','<div class="mw24-search-shell"><label class="mw24-search-input" for="mw24Search"><span class="mw24-search-glyph"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></span><input id="mw24Search" type="search" maxlength="60" autocomplete="off" placeholder="Mod, akkaunt yoki guruh"><button type="button" data-mw24="clear-search" aria-label="Qidiruvni tozalash" hidden>'+ico('x',19)+'</button></label><div id="mw24SearchResults" aria-live="polite"><div class="mw24-search-empty">'+ico('package',30)+'<span>Modlar, akkauntlar va ommaviy guruhlarni toping.</span></div></div></div>');
+ q('#mw24Search')?.focus();
 }
+const searchPhoto=(url,glyph,kind)=>'<span class="mw24-result-photo '+kind+'">'+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" decoding="async">':ico(glyph,26))+'</span>';
+const searchRow=(act,id,photo,title,sub,extra='')=>'<button type="button" class="mw24-result" data-mw24="'+act+'" data-id="'+esc(id)+'">'+photo+'<span class="mw24-result-copy"><span class="mw24-result-title">'+title+'</span><span class="mw24-result-meta">'+sub+'</span>'+extra+'</span><span class="mw24-result-arrow">'+ico('back',17)+'</span></button>';
+const searchSection=(name,glyph,items,empty='Topilmadi')=>'<section class="mw24-result-section"><h3>'+ico(glyph,19)+'<span>'+name+'</span><small>'+items.length+'</small></h3><div class="mw24-result-list">'+(items.join('')||'<p class="mw24-result-empty">'+esc(empty)+'</p>')+'</div></section>';
 async function searchNow(input){
  const seq=++searchSeq,holder=q('#mw24SearchResults'),user=uid();
  const raw=input.value.normalize('NFKC').trim().replace(/^@/,'').slice(0,50);
- const term=raw.replace(/[^\p{L}\p{N}_ .-]/gu,'').trim(); 
- if(!holder)return;if(term.length<2){holder.textContent='Kamida 2 ta belgi kiriting.';return;}
- holder.textContent='Qidirilmoqda...';
+ const term=raw.replace(/[^\p{L}\p{N}_ .-]/gu,'').trim();
+ if(!holder||!input.isConnected)return;
+ const current=()=>seq===searchSeq&&holder.isConnected&&uid()===user;
+ if(term.length<2){holder.innerHTML='<div class="mw24-search-empty">'+ico('package',30)+'<span>Kamida 2 ta belgi kiriting.</span></div>';return;}
+ holder.innerHTML='<div class="mw24-search-skeleton" role="status" aria-label="Qidirilmoqda">'+Array.from({length:3},()=>'<div><i></i><span><b></b><small></small></span></div>').join('')+'</div>';
  const pattern='%'+term.replace(/_/g,'\\_')+'%';
  const [m,g,p]=await Promise.all([
  DB.rpc('mw_search_mods',{p_query:term}).limit(20),
- DB.from('mw_groups').select('id,name,username').eq('visibility','public').or('name.ilike.'+pattern+',username.ilike.'+pattern).limit(20),
- user?DB.from('profiles').select('id,username,display_name').or('username.ilike.'+pattern+',display_name.ilike.'+pattern).limit(30):Promise.resolve({data:[]})
+ DB.from('mw_groups').select('id,name,username,bio,avatar_url').eq('visibility','public').or('name.ilike.'+pattern+',username.ilike.'+pattern).limit(20),
+ user?DB.from('profiles').select('id,username,display_name,avatar_url,bio,verified,verified_until,banned_permanently,banned_until').or('username.ilike.'+pattern+',display_name.ilike.'+pattern).limit(30):Promise.resolve({data:[]})
  ]);
- let profiles=read(p)||[];
- if(profiles.length){const prefs=read(await DB.from('mw_chat_settings').select('user_id,discoverable').in('user_id',profiles.map(x=>x.id)));const hidden=new Set((prefs||[]).filter(x=>x.discoverable===false).map(x=>x.user_id));profiles=profiles.filter(x=>!hidden.has(x.id));}
- if(seq!==searchSeq||!holder.isConnected||uid()!==user)return;
- const mods=(read(m)||[]).filter(x=>x.status==='approved');
- const groups=read(g)||[];
- const rank=(a,b)=>{const score=x=>String(x.username||x.title||x.name||'').toLowerCase()===term.toLowerCase()?0:1;return score(a)-score(b);};
- const rows=(title,list,act,label)=>'<h3>'+title+'</h3>'+(list.sort(rank).map(x=>button(act,label(x),'data-id="'+esc(x.id)+'"')).join('')||'<p class="muted">Topilmadi</p>');
- holder.innerHTML=rows('Modlar',mods,'open-mod',x=>x.title_uz||x.title)+rows('Akkauntlar',profiles,'open-person',x=>(x.display_name||x.username)+' · @'+x.username)+(!user?'<p class="muted">Akkauntlarni qidirish uchun kiring.</p>':'')+rows('Ommaviy guruhlar',groups,'open-group',x=>x.name+' · @'+(x.username||''));
+ if(!current())return;
+ let profiles=p.error?[]:p.data||[];
+ const mods=(m.error?[]:m.data||[]).filter(x=>x.status==='approved');
+ const groups=g.error?[]:g.data||[];
+ const [prefs,authors,badges]=await Promise.all([
+ profiles.length?DB.from('mw_chat_settings').select('user_id,discoverable').in('user_id',profiles.map(x=>x.id)):Promise.resolve({data:[]}),
+ mods.length?users(mods.map(x=>x.author_id)).catch(()=>({})):Promise.resolve({}),
+ groups.length?DB.from('mw_group_badges').select('group_id,verified_until').in('group_id',groups.map(x=>x.id)):Promise.resolve({data:[]})
+ ]);
+ if(!current())return;
+ // Fail closed on privacy setting errors; never show undiscoverable or restricted accounts.
+ if(prefs.error)profiles=[];else{const hidden=new Set((prefs.data||[]).filter(x=>x.discoverable===false).map(x=>x.user_id));profiles=profiles.filter(x=>!hidden.has(x.id)&&!banned(x));}
+ const verifiedGroups=new Map((badges.data||[]).map(x=>[x.group_id,x]));
+ const rank=(a,b)=>{const score=x=>{const names=[x.username,x.title,x.title_uz,x.name,x.display_name].filter(Boolean).map(y=>String(y).toLowerCase()),t=term.toLowerCase();return names.includes(t)?0:names.some(y=>y.startsWith(t))?1:2;};return score(a)-score(b);};
+ const desc=x=>x?'<span class="mw24-result-bio">'+esc(String(x).slice(0,100))+'</span>':'';
+ const modRows=mods.sort(rank).map(x=>{const author=authors[x.author_id];return searchRow('open-mod',x.id,searchPhoto(cover(x.cover_path),'package','mod'),esc(localModTitle(x)),esc([categoryName(x.category),x.game_version].filter(Boolean).join(' · ')),author?'<span class="mw24-result-bio">@'+esc(author.username)+tick(author)+'</span>':'');});
+ const personRows=profiles.sort(rank).map(x=>searchRow('open-person',x.id,searchPhoto(x.avatar_url,'user','person'),esc(x.display_name||x.username)+tick(x),'@'+esc(x.username),desc(x.bio)));
+ const groupRows=groups.sort(rank).map(x=>{const badge=verifiedGroups.get(x.id);return searchRow('open-group',x.id,searchPhoto(x.avatar_url,'users','group'),esc(x.name)+(badge?tick({verified:true,verified_until:badge.verified_until}):''),'@'+esc(x.username||'')+' · Ommaviy guruh',desc(x.bio));});
+ holder.innerHTML=searchSection('Modlar','package',modRows,m.error?'Yuklab bo‘lmadi':'Mod topilmadi')+searchSection('Akkauntlar','user',personRows,!user?'Akkauntlarni qidirish uchun kiring.':p.error||prefs.error?'Yuklab bo‘lmadi':'Akkaunt topilmadi')+searchSection('Ommaviy guruhlar','users',groupRows,g.error?'Yuklab bo‘lmadi':'Guruh topilmadi');
 }
 async function ratings(id){
  if(!safeId(id))return;const holder=q('#mw24Rating');if(!holder||holder.dataset.id!==id)return;const user=uid();
@@ -103,18 +120,19 @@ function log(kind){
 }
 window.addEventListener('error',ev=>log(ev.target===window?'script':'resource'),true);
 window.addEventListener('unhandledrejection',()=>log('promise'));
-document.addEventListener('input',ev=>{if(ev.target.id!=='mw24Search')return;searchSeq++;clearTimeout(searchTimer);const input=ev.target;searchTimer=setTimeout(()=>searchNow(input).catch(()=>{const h=q('#mw24SearchResults');if(h&&input.isConnected)h.textContent='Qidiruvda xatolik. Qayta urinib ko‘ring.';}),320);});
+document.addEventListener('input',ev=>{if(ev.target.id!=='mw24Search')return;const clear=q('[data-mw24="clear-search"]');if(clear)clear.hidden=!ev.target.value;searchSeq++;clearTimeout(searchTimer);const input=ev.target;searchTimer=setTimeout(()=>searchNow(input).catch(()=>{const h=q('#mw24SearchResults');if(h&&input.isConnected)h.textContent='Qidiruvda xatolik. Qayta urinib ko‘ring.';}),320);});
 const activeActions=new WeakSet();
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('[data-mw24]');if(!b)return;ev.preventDefault();ev.stopPropagation();const {mw24:act,id,stars}=b.dataset;
  if(b.disabled||activeActions.has(b))return;
  activeActions.add(b);
- const navigation=['privacy','sessions','safety','search','open-mod','open-person','open-group'].includes(act);
+ const navigation=['privacy','sessions','safety','search','open-mod','open-person','open-group','clear-search'].includes(act);
  if(!navigation)b.disabled=true;
  const work=async()=>{
  if(act==='privacy')return privacy();if(act==='sessions')return sessions();if(act==='signout-others')return signoutOthers();
  if(act==='safety')return safety();if(act==='block')return block(id);
  if(act==='unblock'){await block(id);return safety();}
+ if(act==='clear-search'){const input=q('#mw24Search');if(input){input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));input.focus();}return;}
  if(act==='search')return search();if(act==='rate')return rate(id,Number(stars));
  if(act==='open-mod'&&safeId(id))return openMod(id);
  if(act==='open-person'&&safeId(id)){close();return go('profile',id);}
