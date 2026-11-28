@@ -4365,42 +4365,9 @@ window.addEventListener('submit',async ev=>{
       if(!text&&!files.length)return;
       const mediaList=files.length?files:[null];
       if(f.dataset.limited==='true'&&mediaList.length>1){toast('Bir martalik so‘rovda faqat bitta xabar yuborish mumkin');return;}
-      const sent=[];
-      const sendingUid=S.u.id, replyId=window.MWV11?.replyId?.('dm','u:'+f.dataset.id)||null;
-      const pending=window.MWV11?.beginPending?.(text||'Fayl',files.length?null:{scope:'dm',peer:f.dataset.id,reply:replyId});
-      try{
-      for(let i=0;i<mediaList.length;i++){
-        const media=mediaList[i]?await window.MWV11.uploadAttachment(f,'dm',f.dataset.id,mediaList[i]):{};
-        const body=(i===0&&text)|| (media.attachment_type==='image'?'Rasm':'Fayl: '+(media.attachment_name||'Fayl'));
-        if(S.u?.id!==sendingUid)throw Error('Akkaunt o‘zgardi');
-        const result=check(await DB.from('messages').insert({
-          sender_id:sendingUid,recipient_id:f.dataset.id,body,...media,...(!files.length&&pending?{id:pending}:{}),
-          reply_to:i===0?replyId:null
-        }).select('id,sender_id,recipient_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type').single());
-        sent.push(result);
-      }
-      window.MWV11?.finishPending?.(pending);
-      }catch(err){window.MWV11?.finishPending?.(pending,true);if(!files.length&&pending&&f.isConnected&&f.elements.body.value.trim()===text)f.elements.body.value='';throw err;}
-      if(S.u?.id!==sendingUid)return;
-      f.reset();window.MWV11?.clearAttachment?.(f);if(S.chatId===f.dataset.id)window.MWV11?.clearReply?.();
-      const msgs=$('#msgs');
-      if(msgs&&S.chatId===f.dataset.id)for(const result of sent){
-        const html=window.MWV11?.bubble?.(result,'dm',sent)||chatBubble(result.body,true,chatTime(result.created_at));
-        if(window.MWV11?.appendDated)window.MWV11.appendDated(result,html);
-        else msgs.insertAdjacentHTML('beforeend',html);
-        window.MWV11?.afterRender?.([result],'dm');
-        msgs.scrollTop=msgs.scrollHeight;
-      }
-      S.mwDirectTimes=S.mwDirectTimes||{};S.mwDirectTimes[f.dataset.id]=Date.now();
-      S.mwLastMessage=S.mwLastMessage||{};S.mwLastMessage[f.dataset.id]='Siz: '+sent[sent.length-1].body.slice(0,65);
-      markChatSeen(f.dataset.id);chatRows();
-      mwRefreshDmComposer(f.dataset.id).catch(console.warn);
+      const peer=f.dataset.id,reply=window.MWV11?.replyId?.('dm','u:'+peer)||null;
+      await window.MWV11.sendQueued('dm',peer,text,files,reply);
       mwMaybeExpireImages().catch(console.warn);
-      if(!S.chatPeers?.includes(f.dataset.id)){
-        S.chatPeers=[f.dataset.id,...(S.chatPeers||[])];
-        const mp=await users([f.dataset.id]);
-        S.chatUsers={...S.chatUsers,...mp};chatRows();
-      }
     }
     else if(f.id==='worldMsgForm'){
       if(!requireUser()||S.worldPref?.joined===false)return;
