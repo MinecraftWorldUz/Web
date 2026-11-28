@@ -286,7 +286,7 @@ window.MWChat=(()=>{
     areaNow.innerHTML='<header class="chat-toolbar"><span class="mw11-group-header-avatar">'+(known?.avatar_url?'<img class="av" src="'+escape(known.avatar_url)+'" alt="">':icon('users',28))+'</span><button class="linkbtn mw11-head-name" data-mw="group-info" data-id="'+escape(id)+'"><strong>'+escape(known?.name||ux('Guruh'))+'</strong></button></header><div class="messages" id="msgs" data-mw-theme="standard"><p class="muted">'+escape(ux('Xabarlar yuklanmoqda...'))+'</p></div>';
     if(S.mw11MobileOpen)window.MWV11?.openMobileThread?.();
   }
-  const messagesPromise=DB.from('mw_group_messages').select('id,sender_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type,is_join_event').eq('group_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(65).then(r=>r);
+  const messagesPromise=DB.from('mw_group_messages').select('id,sender_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type,album_id,is_join_event').eq('group_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(65).then(r=>r);
   const [gr,mr]=await Promise.all([DB.from('mw_groups').select('*').eq('id',id).single(),DB.from('mw_group_members').select('user_id').eq('group_id',id).eq('user_id',uid).maybeSingle()]);
   const g=check(gr),member=check(mr);
   if(S.u?.id!==uid||S.page!=='chat'||S.chatId!=='g:'+id||C.openSeq!==seq)return;
@@ -319,7 +319,7 @@ window.MWChat=(()=>{
   if(S.u?.id!==uid||S.page!=='chat'||S.chatId!=='g:'+id||C.openSeq!==seq||!$('#msgs'))return;
   const ordered=rows.slice().reverse();
   if(member){recentThreads.set(cacheKey,{rows:ordered,at:Date.now()});while(recentThreads.size>16)recentThreads.delete(recentThreads.keys().next().value);}
-  const identical=!!prior?.rows?.length&&prior.rows.length===ordered.length&&ordered.every((m,i)=>['id','body','edited_at','reply_to','attachment_path','attachment_name','attachment_type'].every(k=>m[k]===prior.rows[i][k]));
+  const identical=!!prior?.rows?.length&&prior.rows.length===ordered.length&&ordered.every((m,i)=>['id','body','edited_at','reply_to','attachment_path','attachment_name','attachment_type','album_id'].every(k=>m[k]===prior.rows[i][k]));
   if(!identical||!$('#msgs').children.length){
   $('#msgs').innerHTML=(window.MWV11?.dated?.(ordered,m=>groupBubble(m,people[m.sender_id],ordered))||
    ordered.map(m=>groupBubble(m,people[m.sender_id],ordered)).join(''))||'<p class="muted">Birinchi xabarni yuboring</p>';
@@ -387,6 +387,8 @@ window.MWChat=(()=>{
     </div>
     <div class="mw-info-actions">
       ${actionTile('chat','Chat','data-act="close"')}
+      ${group.visibility==='public'?actionTile('link','Havola','data-mw25="group-link" data-group="'+escape(id)+'"'):''}
+      ${membership?actionTile('poll','So‘rovnoma','data-mw25="polls" data-group="'+escape(id)+'"'):''}
       ${own?actionTile('image','Fon','data-v11="theme-open" data-thread="g:'+escape(id)+'"'):''}
       ${own?actionTile('users','A’zo','data-mw="edit-group" data-member-focus="1" data-id="'+escape(id)+'"'):''}
       ${own?actionTile('edit','Tahrir','data-mw="edit-group" data-id="'+escape(id)+'"'):''}
@@ -403,7 +405,7 @@ window.MWChat=(()=>{
     ${own&&group.visibility==='public'&&certified?'<div class="settings-row"><b>Ko‘k belgi tasdiqlangan</b><small class="muted">'+(badge.verified_until?'Amal qilish muddati: '+escape(new Date(badge.verified_until).toLocaleDateString('uz-UZ')):'Muddatsiz')+'</small></div>':''}
     ${own&&group.visibility==='public'&&!certified?'<div class="buttons">'+(application?'<span class="status">Ko‘k belgi arizasi tekshiruvda</span>':'<button class="btn ghost" data-mw="group-badge-apply" data-id="'+escape(id)+'">Guruh uchun ko‘k belgi arizasi</button>')+'</div>':''}
     `;
-  const presenceTask=memberIds.length?DB.from("mw_presence").select("user_id,last_seen_at").in("user_id",memberIds):Promise.resolve({data:[]});
+  const presenceTask=Promise.resolve({data:[]});
   Promise.resolve(presenceTask).then(result=>{if(!alive()||result.error)return;for(const row of result.data||[])times.set(row.user_id,row.last_seen_at);for(const node of holder.querySelectorAll(".mw11-member-person")){const small=node.querySelector("small");if(small)small.textContent=presenceText(node.dataset.id);}}).catch(console.warn);
   if(missing.length)users(missing).then(people=>{if(!alive())return;for(const node of holder.querySelectorAll("[data-mw=review-join]")){const req=pending.find(x=>x.id===node.dataset.id);const name=node.closest(".mw-invite-card")?.querySelector("strong");if(name&&req&&people[req.requester_id])name.textContent=people[req.requester_id].display_name||people[req.requester_id].username;}}).catch(console.warn);
   }catch(err){if(alive())holder.textContent=err.message||"Ma’lumotlarni yuklab bo‘lmadi";}
