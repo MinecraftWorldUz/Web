@@ -25,6 +25,8 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 
 const ICONS={
+poll:'<path d="M4 3v18h17M8 17v-5m5 5V7m5 10V4"/>',
+link:'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>',
 mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>',
 stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
 'arrow-down':'<path d="M12 4v16m-6-6 6 6 6-6"/>',
@@ -1163,6 +1165,7 @@ async function profile(id,nav=navigationSeq){
   const p=check(person);check(mods);check(f);setCachedProfiles([p]);
   $('#app').innerHTML=`
     <section class="banner mw-instagram-profile">
+      <div class="mw25-cover">${p.mw25_cover_path&&!banned(p)?'<img src="'+e(DB.storage.from('avatars').getPublicUrl(p.mw25_cover_path).data.publicUrl)+'" alt="">':''}${mine?'<button type="button" class="mw25-cover-edit" data-mw25="cover" aria-label="Profil muqovasini o‘zgartirish">'+ico('image',20)+'</button>':''}</div>
       <div class="mw-profile-heading">
         <strong class="mw-profile-handle">@${e(p.username)}${tick(p)}</strong>
         ${p.is_admin?'<span class="status">ADMIN</span>':''}
@@ -3226,7 +3229,7 @@ async function conversation(id){
   mwRefreshDmComposer(id).catch(console.warn);
   const [pResult,msgResult]=await Promise.all([
     users([id]),
-    DB.from('messages').select('id,sender_id,recipient_id,body,created_at,edited_at,reply_to,attachment_path,attachment_name,attachment_type')
+    DB.from('messages').select('id,sender_id,recipient_id,body,created_at,edited_at,reply_to,attachment_path,attachment_name,attachment_type,album_id')
       .or(`and(sender_id.eq.${uid},recipient_id.eq.${id}),and(sender_id.eq.${id},recipient_id.eq.${uid})`)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(55)
   ]);
@@ -3237,7 +3240,7 @@ async function conversation(id){
   if(title)title.innerHTML='<strong>'+e(p?.display_name||p?.username||'Suhbat')+tick(p)+'</strong>'+
     '<small>@'+e(p?.username||'...')+'</small>';
   const rows=msgResult.data.slice().reverse();
-  const sameRows=!!recent?.rows?.length&&recent.rows.length===rows.length&&rows.every((m,i)=>{const prev=recent.rows[i];return m.id===prev.id&&m.body===prev.body&&m.edited_at===prev.edited_at&&m.reply_to===prev.reply_to&&m.attachment_path===prev.attachment_path&&m.attachment_name===prev.attachment_name&&m.attachment_type===prev.attachment_type;});
+  const sameRows=!!recent?.rows?.length&&recent.rows.length===rows.length&&rows.every((m,i)=>{const prev=recent.rows[i];return m.id===prev.id&&m.body===prev.body&&m.edited_at===prev.edited_at&&m.reply_to===prev.reply_to&&m.attachment_path===prev.attachment_path&&m.attachment_name===prev.attachment_name&&m.attachment_type===prev.attachment_type&&m.album_id===prev.album_id;});
   recentThreads.set(key,{rows,at:Date.now()});
   while(recentThreads.size>16)recentThreads.delete(recentThreads.keys().next().value);
   const msgs=$('#msgs');
@@ -3281,7 +3284,7 @@ async function worldConversation(){
   // Start both requests simultaneously instead of waiting for room settings first.
   const [prefResult,rowsResult]=await Promise.all([
     prefPromise,
-    DB.from('world_chat_messages').select('id,author_id,body,created_at,edited_at,reply_to,attachment_path,attachment_name,attachment_type')
+    DB.from('world_chat_messages').select('id,author_id,body,created_at,edited_at,reply_to,attachment_path,attachment_name,attachment_type,album_id')
       .order('created_at',{ascending:false}).limit(55)
   ]);
   if(S.page!=='chat'||S.chatId!=='world'||seq!==chatThreadRequest||!$('#conversation'))return;
@@ -4504,7 +4507,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=407').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=408').catch(console.warn);
   });
 }
 
@@ -4712,6 +4715,11 @@ function mwInstallBackGuard(){
   const deepId=new URLSearchParams(location.search).get('mod');
   if(deepId&&/^[0-9a-f-]{36}$/i.test(deepId)){
     openMod(deepId).catch(err=>console.warn('Mod havolasi:',err));
+  }
+  const groupLink=new URLSearchParams(location.search).get('group');
+  if(groupLink&&/^[0-9a-f-]{36}$/i.test(groupLink)){
+    if(!S.u)authBox();
+    else {const gr=await DB.from('mw_groups').select('id,visibility').eq('id',groupLink).maybeSingle();if(gr.data?.visibility==='public'){S.chatId='g:'+groupLink;S.mw11MobileOpen=true;await go('chat');await window.MWChat?.openGroup(groupLink);}}
   }
   const noticeLink=new URLSearchParams(location.search);
   if(S.u&&noticeLink.get('recipient')===S.u.id){
