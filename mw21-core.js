@@ -25,15 +25,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 
 const ICONS={
-compass:"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m16 8-2 6-6 2 2-6 6-2Z\"/>",
-layers:"<path d=\"m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5\"/>",
-compare:"<path d=\"M8 3v18M16 3v18M3 7h5m8 10h5M3 17h5m8-10h5\"/>",
-grid:"<rect x=\"3\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/>",
-palette:"<path d=\"M12 3a9 9 0 1 0 0 18c1.8 0 2.4-1.4 1.6-2.6-.9-1.4.1-2.4 1.5-2.4H17a4 4 0 0 0 4-4 9 9 0 0 0-9-9Z\"/><path d=\"M7 10h.01M10 7h.01M15 7h.01M17 11h.01\" stroke-width=\"3\"/>",
-chart:"<path d=\"M4 3v18h17M8 17v-5m5 5V8m5 9V5\"/>",
-map:"<path d=\"m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6ZM9 3v15m6-12v15\"/>",
-refresh:"<path d=\"M20 7v5h-5M4 17v-5h5M20 12a8 8 0 0 0-14-5l-2 2m0 3a8 8 0 0 0 14 5l2-2\"/>",
-share:"<circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><path d=\"m9 10 6-3m-6 7 6 3\"/>",
 poll:'<path d="M4 3v18h17M8 17v-5m5 5V7m5 10V4"/>',
 link:'<path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2m2 6a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/>',
 mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/>',
@@ -830,7 +821,6 @@ async function go(page='home',id=null){
       if(saved?.html&&Date.now()-saved.at<24*60*60*1000)cached=saved;
     }catch(error){}
   }
-  if(page==='profile'&&cached&&!cached.html.includes('mw3-profile-tools'))cached=null;
   // Render fresh cached profiles once. Older snapshots should not flash before a network redraw.
   const freshProfileCache=page==='profile'&&cached&&Date.now()-cached.at<SCREEN_TTL;
   if(cached&&(page!=='profile'||freshProfileCache)){
@@ -913,10 +903,13 @@ function saveFeedCache(){
 function homeShell(){
   const saved=S.homeView==='saved';
   $('#app').innerHTML=`
-    ${window.MW3?.hero()||''}
-    ${window.MW3?.shortcuts()||''}
+    <section class="hero compact-hero autumn-world-hero winter-hero" aria-label="Minecraft World 2.2">
+      <div class="hero-copy">
+        <h1>${ux('O‘yin dunyongni')}<br><span>${ux('kengaytir.')}</span></h1>
+        <p>${ux('Eng qiziqarli Minecraft modlarini kashf et, saqla va do‘stlaring bilan bo‘lish.')}</p>
+      </div>
+    </section>
     <section class="explore" id="exploreMods">
-      ${window.MW3?.homeTools()||''}
       <div class="autumn-filter-shell">
         <div class="filters">
           <label class="search-wrap">${ico('package',19)}
@@ -1075,12 +1068,11 @@ function filterMods(){
   if(!$('#modGrid'))return;
   const q=S.query.toLocaleLowerCase().trim();
   const view=S.homeView||'all';
-  if(q&&mwSearchLoading){window.MW3?.homeFeed([]);$('#resultsCount').textContent='Qidirilmoqda...';$('#modGrid').innerHTML='';$('#moreModsWrap').hidden=true;return;}
+  if(q&&mwSearchLoading){$('#resultsCount').textContent='Qidirilmoqda...';$('#modGrid').innerHTML='';$('#moreModsWrap').hidden=true;return;}
   let result=mwFilteredRows();
   if(S.sort==='best')result.sort((a,b)=>(b.likes_count||0)-(a.likes_count||0));
   else if(S.sort==='popular')result.sort((a,b)=>(b.views_count||0)-(a.views_count||0));
   else result.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
-  window.MW3?.homeFeed(result);
   const shown=result.slice(0,S.visibleMods||12);
   $('#resultsCount').textContent=result.length+' ta mod topildi';
   $('#modGrid').innerHTML=shown.length?
@@ -1191,7 +1183,6 @@ async function profile(id,nav=navigationSeq){
         <strong class="mw-profile-real-name">${e(p.display_name||p.username)}</strong>
         ${banned(p)?'<p class="wrap">Akkaunt cheklangan</p>':p.bio?'<div class="mw-profile-bio-box"><p class="wrap profile-bio">'+e(p.bio)+'</p><button type="button" class="mw-profile-bio-more" aria-expanded="false" hidden>Yana</button></div>':''}
       </div>
-      ${window.MW3?.profileTools(id,mine)||''}
       <div class="mw-profile-actions ${mine?'mw-own-profile-actions':''}">
         ${mine?
           btn('editProfile',t('editProfile'))+btn('likedFromProfile',S.lang==='ru'?'Понравившиеся':S.lang==='en'?'My likes':'Likelarim','','ghost')+btn('savedFromProfile',S.lang==='ru'?'Сохранённые':S.lang==='en'?'Saved':'Saqlanganlar','','ghost'):
@@ -2616,7 +2607,6 @@ function renderMod(m){
             <p role="status"></p>
           </div>
         </div>
-        ${window.MW3?.modTools(m.id)||''}
         <details class="mw25-history"><summary>${ico("clock",18)} Yangilanishlar tarixi</summary><div id="mw25History" data-id="${e(m.id)}">Yuklanmoqda...</div></details><div id="mw24Rating" data-id="${e(m.id)}"><p class="muted">Baholar yuklanmoqda...</p></div>
         <div class="mod-comments-head">
           <h3>${ico('chat',20)} ${t('comments')} (${count(m.comments_count)})</h3>
@@ -2699,8 +2689,6 @@ async function openMod(id){
     }).catch(console.warn);
   }
   if(m.status==='approved'){
-    window.MWCommunity3?.record(m.id);
-    window.MW3?.related(m).catch(console.warn);
     window.MW24?.history(id).catch(console.warn);
     window.MW24?.ratings(id).catch(()=>{const h=$('#mw24Rating');if(h?.dataset.id===id)h.textContent='Baholarni yuklab bo‘lmadi.';});
     registerModView(id).catch(console.warn);
@@ -2934,7 +2922,6 @@ let communityReq=0;
 const COMMUNITY_TTL=60000;
 function communityShell(){
   $('#app').innerHTML=`
-    ${window.MW3?.communityHeader()||''}
     <input class="field" id="accountSearch" style="margin-top:16px" placeholder="Username qidirish...">
     <div id="accountRows" class="list" style="margin-top:15px">
       <div class="fast-skeleton-line"></div>
@@ -3780,7 +3767,7 @@ function notificationSetting(on){
 }
 async function settings(){
   if(!S.u){
-    dialog(t('settings'),`<div class="settings-stack"><button class="mw24-menu-row" data-act="accounts">${ico('users',22)}<span>Akkauntlar</span><span>${ico('arrow',18)}</span></button>${window.MW3?.settingsTools()||''}${winterSetting()}${notificationSetting(notificationEnabled()&&pushSupported()&&Notification.permission==='granted')}</div>`);
+    dialog(t('settings'),`<div class="settings-stack"><button class="mw24-menu-row" data-act="accounts">${ico('users',22)}<span>Akkauntlar</span><span>${ico('arrow',18)}</span></button>${winterSetting()}${notificationSetting(notificationEnabled()&&pushSupported()&&Notification.permission==='granted')}</div>`);
     return;
   }
   if(!requireUser())return;
@@ -3795,7 +3782,6 @@ async function settings(){
     <div class="settings-stack">
       <button class="mw-settings-account" data-act="accounts">${avatar(S.me)}<span><strong>@${e(S.me?.username||"Profil")}${tick(S.me)}</strong></span><span>${ico("arrow",18)}</span></button>
       <h3>Ko‘rinish</h3>
-      ${window.MW3?.settingsTools()||''}
       ${winterSetting()}
       <h3>Akkaunt</h3>
       <div class="mw24-menu"><button class="mw24-menu-row" type="button" data-mw24="privacy"><span class="mw24-menu-icon">${ico('shield',22)}</span><span>Maxfiylik va xavfsizlik</span><span class="mw24-chevron">${ico('back',17)}</span></button></div>
@@ -4419,7 +4405,7 @@ window.addEventListener('submit',async ev=>{
       }));
       close();
       S.communityData=null;clearScreenCache();
-      await go('community');await window.MW3?.play();
+      await go('community')
     }
     else if(f.id==='msgForm'){
       if(!requireUser())return;
@@ -4532,7 +4518,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=3003').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=413').catch(console.warn);
   });
 }
 
@@ -4737,8 +4723,6 @@ function mwInstallBackGuard(){
   mwPageStack.length=0;
   mwPingPresence().catch(console.warn);
   scheduleFastPrefetch();
-  const profileLink=new URLSearchParams(location.search).get('profile');
-  if(profileLink&&/^[0-9a-f-]{36}$/i.test(profileLink))await go('profile',profileLink);
   const deepId=new URLSearchParams(location.search).get('mod');
   if(deepId&&/^[0-9a-f-]{36}$/i.test(deepId)){
     openMod(deepId).catch(err=>console.warn('Mod havolasi:',err));
