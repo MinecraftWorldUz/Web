@@ -818,7 +818,7 @@ async function go(page='home',id=null){
   if(!cached&&page==='profile'&&S.u?.id){
     try{
       const saved=JSON.parse(localStorage.getItem('mw_profile_v6:'+S.u.id+':'+target+':'+S.lang)||'null');
-      if(saved?.html&&Date.now()-saved.at<24*60*60*1000)cached=saved;
+      if(saved?.html&&!saved.html.includes('mw25-cover')&&Date.now()-saved.at<24*60*60*1000)cached=saved;
     }catch(error){}
   }
   // Render fresh cached profiles once. Older snapshots should not flash before a network redraw.
@@ -1165,7 +1165,6 @@ async function profile(id,nav=navigationSeq){
   const p=check(person);check(mods);check(f);setCachedProfiles([p]);
   $('#app').innerHTML=`
     <section class="banner mw-instagram-profile">
-      <div class="mw25-cover">${p.mw25_cover_path&&!banned(p)?'<img src="'+e(DB.storage.from('avatars').getPublicUrl(p.mw25_cover_path).data.publicUrl)+'" alt="">':''}${mine?'<button type="button" class="mw25-cover-edit" data-mw25="cover" aria-label="Profil muqovasini o‘zgartirish">'+ico('image',20)+'</button>':''}</div>
       <div class="mw-profile-heading">
         <strong class="mw-profile-handle">@${e(p.username)}${tick(p)}</strong>
         ${p.is_admin?'<span class="status">ADMIN</span>':''}
@@ -4518,7 +4517,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=413').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=414').catch(console.warn);
   });
 }
 
