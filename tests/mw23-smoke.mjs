@@ -18,11 +18,12 @@ for(const [name,engine,options] of configs){
   assert(response?.ok(),'HTTP response failed');
   await page.locator('#app').waitFor({state:'attached'});
   await page.locator('.version-pill').waitFor({state:'visible'});
-  assert.equal((await page.locator('.version-pill').textContent()).trim(),'v2.3.1');
-  assert.match(await page.title(),/2\.3\.1/);
+  assert.equal((await page.locator('.version-pill').textContent()).trim(),'v2.4');
+  assert.match(await page.title(),/2\.4/);
   await page.locator('nav.bottom button[data-go="community"]').waitFor({state:'visible'});
   await page.locator('nav.bottom button[data-go="chat"]').waitFor({state:'visible'});
   assert(await page.locator('nav.bottom button').count()>=5);
+  await page.locator('[data-mw24="search"]').waitFor({state:'visible'});
   const layout=await page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth}));
   assert(layout.width<=layout.viewport+2,'Horizontal overflow: '+JSON.stringify(layout));
   // Isolated layout fixture; no production account or private messages required.
