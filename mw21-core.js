@@ -2594,7 +2594,7 @@ function renderMod(m){
             <p role="status"></p>
           </div>
         </div>
-        <div id="mw24Rating" data-id="${e(m.id)}"><p class="muted">Baholar yuklanmoqda...</p></div>
+        <details class="mw25-history"><summary>${ico("clock",18)} Yangilanishlar tarixi</summary><div id="mw25History" data-id="${e(m.id)}">Yuklanmoqda...</div></details><div id="mw24Rating" data-id="${e(m.id)}"><p class="muted">Baholar yuklanmoqda...</p></div>
         <div class="mod-comments-head">
           <h3>${ico('chat',20)} ${t('comments')} (${count(m.comments_count)})</h3>
         </div>
@@ -2676,6 +2676,7 @@ async function openMod(id){
     }).catch(console.warn);
   }
   if(m.status==='approved'){
+    window.MW24?.history(id).catch(console.warn);
     window.MW24?.ratings(id).catch(()=>{const h=$('#mw24Rating');if(h?.dataset.id===id)h.textContent='Baholarni yuklab bo‘lmadi.';});
     registerModView(id).catch(console.warn);
     updateModToggleStates(id).catch(console.warn);
@@ -3784,6 +3785,7 @@ async function settings(){
         </select>
       </div>
       <h3>Bildirishnomalar va ilova</h3>
+      <div class="mw24-menu"><button class="mw24-menu-row" data-mw24="cache">${ico("folder",21)}<span>Xotira boshqaruvi</span><span class="mw24-chevron">${ico("back",17)}</span></button></div>
       ${notificationSetting(on)}
       <div class="settings-row">
         <b>${ico('badge',18)} ${t('request')}</b>
@@ -4502,7 +4504,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=406').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=407').catch(console.warn);
   });
 }
 
