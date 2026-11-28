@@ -13,3 +13,28 @@
  .mw24-stat{padding:8px}
 }
 @media(prefers-reduced-motion:reduce){.mw24-stars button{transition:none!important}}
+
+/* Header: reserve space for all four actions; version belongs under the wordmark on small screens. */
+@media(max-width:650px){
+ body .top{display:flex!important;align-items:center!important;gap:8px!important;padding:8px!important}
+ body .top .logo{display:grid!important;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;align-items:center!important;column-gap:6px!important;row-gap:2px!important;flex:1 1 0%!important;min-width:0!important;max-width:100%;text-align:left;overflow:visible}
+ body .top .brand-icon.mw-brand-picture{grid-column:1;grid-row:1 / 3;width:38px!important;height:38px!important;min-width:38px!important}
+ body .top .brand-word{grid-column:2;grid-row:1;display:flex!important;flex-direction:column;align-items:flex-start!important;gap:0!important;min-width:0!important;font-size:clamp(10px,3.2vw,16px)!important;line-height:1.05!important;letter-spacing:0!important;white-space:nowrap}
+ body .top .version-pill{grid-column:2;grid-row:2;justify-self:start;align-self:start;margin:0!important;padding:2px 4px!important;font-size:9px!important;line-height:1.1!important;white-space:nowrap}
+ body .top .head-actions{flex:0 0 auto!important;gap:5px!important;min-width:0!important}
+ body .top .head-actions>.iconbtn,body .top .head-actions>#accountTop{width:38px!important;min-width:38px!important;max-width:38px!important;height:38px!important;min-height:38px!important;max-height:38px!important;flex:0 0 38px!important;padding:0!important}
+}
+@media(max-width:380px){
+ body .top{gap:5px!important;padding:7px!important}
+ body .top .logo{column-gap:4px!important}
+ body .top .brand-icon.mw-brand-picture{width:30px!important;height:30px!important;min-width:30px!important}
+ body .top .brand-word{font-size:clamp(9px,3.1vw,12px)!important}
+ body .top .head-actions{gap:4px!important}
+ body .top .head-actions>.iconbtn,body .top .head-actions>#accountTop{width:34px!important;min-width:34px!important;max-width:34px!important;height:34px!important;min-height:34px!important;max-height:34px!important;flex:0 0 34px!important}
+ body .top .head-actions>.iconbtn>svg{width:19px!important;height:19px!important}
+}
+@media(max-width:335px){
+ body .top .head-actions{gap:3px!important}
+ body .top .head-actions>.iconbtn,body .top .head-actions>#accountTop{width:32px!important;min-width:32px!important;max-width:32px!important;height:34px!important;flex-basis:32px!important}
+ body .top .brand-icon.mw-brand-picture{width:26px!important;height:26px!important;min-width:26px!important}
+}
