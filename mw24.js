@@ -105,12 +105,12 @@ async function cacheSettings(){
  dialog('Xotira boshqaruvi','<div id="mw25Cache" class="settings-stack"><p>Yuklanmoqda...</p></div>');const box=q('#mw25Cache');
  let size=0;try{const x=await navigator.storage?.estimate?.();size=x?.usage||0;}catch{}
  if(!box?.isConnected)return;
- box.innerHTML='<div class="settings-row"><b>Saytning taxminiy xotirasi</b><strong>'+esc((size/1048576).toFixed(1))+' MB</strong></div>'+menuRow('cache-clear','Vaqtinchalik keshni tozalash','','trash')+'<small>Akkaunt, xabarlar va qoralamalar o‘chirilmaydi.</small>';
+ box.innerHTML='<div class="settings-row"><b>Saytning taxminiy xotirasi</b><strong>'+esc((size/1048576).toFixed(1))+' MB</strong></div>'+menuRow('cache-clear','Vaqtinchalik keshni tozalash','','trash')+'<small>Yuklangan media qurilmadan tozalanadi. Akkaunt, serverdagi xabarlar va qoralamalar o‘chirilmaydi.</small>';
 }
 async function cacheClear(){
  if(!await mwConfirm('Faqat vaqtinchalik sayt keshini tozalaysizmi?'))return;
  if('caches' in window)for(const key of await caches.keys())if(key.startsWith('mw-public-shell-'))await caches.delete(key);
- try{for(const key of Object.keys(localStorage))if(key.startsWith('mw_profile_v6:')||key.startsWith('mw_profile_cache_v5:'))localStorage.removeItem(key);}catch{}invalidateProfileData();toast('Vaqtinchalik kesh tozalandi');await cacheSettings();
+ try{for(const key of Object.keys(localStorage))if(key.startsWith('mw_profile_v6:')||key.startsWith('mw_profile_cache_v5:'))localStorage.removeItem(key);}catch{}await window.MWV11?.clearLocalMedia?.();invalidateProfileData();toast('Vaqtinchalik kesh tozalandi');await cacheSettings();
 }
 async function ratings(id){
  if(!safeId(id))return;const holder=q('#mw24Rating');if(!holder||holder.dataset.id!==id)return;const user=uid();
