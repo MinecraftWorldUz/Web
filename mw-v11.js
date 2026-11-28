@@ -110,30 +110,68 @@ window.MWV11=(()=>{
     if(failed){if(item){item.failed=true;if(!item.payload)pendingSends.delete(id);}if(node)paintPendingFailure(node,item);}
     else{pendingSends.delete(id);node?.remove();}
   }
-  async function retryPending(id,button){
-    const item=pendingSends.get(id),uid=authUser();if(!item?.payload||item.thread!==pendingThread()||!uid||item.retrying)return;
-    if(!navigator.onLine){toast(L('Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'));return;}
-    item.retrying=true;button.disabled=true;
-    const scope=item.payload.scope,table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages',authorKey=scope==='world'?'author_id':'sender_id';
-    try{
-      // Reuse the original UUID to avoid duplicate sends after a lost response.
-      let result=await DB.from(table).select('*').eq('id',id).eq(authorKey,uid).maybeSingle();
-      if(result.error)throw result.error;
-      if(!result.data){
-        const data={id,body:item.body,[authorKey]:uid,reply_to:item.payload.reply||null};
-        if(scope==='dm')data.recipient_id=item.payload.peer;
-        if(scope==='group')data.group_id=item.payload.peer;
-        result=await DB.from(table).insert(data).select('*').single();
-        if(result.error&&result.error.code==='23505')result=await DB.from(table).select('*').eq('id',id).eq(authorKey,uid).single();
-      }
-      const sent=check(result);
-      if(!sent)throw Error('Yuborilmadi');
-      finishPending(id);
-      if(authUser()!==uid||item.thread!==pendingThread()||S.page!=='chat')return;
+  async function submitPending(item){
+    const uid=authUser(),p=item.payload;
+    if(!uid||!p||item.thread.split('|')[0]!==uid)throw Error('Akkaunt o‘zgardi');
+    if(!navigator.onLine)throw Error(L('Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'));
+    const scope=p.scope,table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages',authorKey=scope==='world'?'author_id':'sender_id';
+    const active=()=>authUser()===uid&&pendingSends.get(item.id)===item;
+    const known=check(await DB.from(table).select('*').eq('id',item.id).eq(authorKey,uid).maybeSingle());
+    if(!active())throw Error('Akkaunt o‘zgardi');
+    if(known)return known;
+    if(p.file&&!p.media)p.media=await uploadAttachment(null,scope,p.peer,p.file,uid);
+    if(!active())throw Error('Akkaunt o‘zgardi');
+    const data={id:item.id,body:item.body,[authorKey]:uid,reply_to:p.reply||null,...(p.media||{})};
+    if(scope==='dm')data.recipient_id=p.peer;
+    if(scope==='group')data.group_id=p.peer;
+    let result=await DB.from(table).insert(data).select('*').single();
+    if(result.error?.code==='23505')result=await DB.from(table).select('*').eq('id',item.id).eq(authorKey,uid).single();
+    return check(result);
+  }
+  function displaySent(item,sent){
+    const scope=item.payload.scope,uid=item.thread.split('|')[0],peer=item.payload.peer;
+    finishPending(item.id);
+    if(authUser()!==uid)return;
+    if(S.page==='chat'&&item.thread===pendingThread()){
       const html=scope==='group'?window.MWChat?.historyBubble?.(sent,S.me,[sent])||bubble(sent,scope,[sent]):bubble(sent,scope,[sent]);
       appendDated(sent,html);afterRender([sent],scope);
-      if(scope==='dm'){const peer=item.payload.peer;S.mwDirectTimes={...S.mwDirectTimes,[peer]:Date.now()};S.mwLastMessage={...S.mwLastMessage,[peer]:'Siz: '+sent.body.slice(0,65)};if(!S.chatPeers?.includes(peer))S.chatPeers=[peer,...(S.chatPeers||[])];chatRows();mwRefreshDmComposer(peer).catch(console.warn);}
-    }catch(err){toast(err.message||'Yuborilmadi');}
+    }
+    recentThreads.delete(item.thread);
+    if(scope==='dm'){
+      S.mwDirectTimes={...S.mwDirectTimes,[peer]:new Date(sent.created_at).getTime()};
+      S.mwLastMessage={...S.mwLastMessage,[peer]:T('self')+': '+sent.body.slice(0,65)};
+      if(!S.chatPeers?.includes(peer))S.chatPeers=[peer,...(S.chatPeers||[])];
+      if(S.page==='chat'){chatRows();if(S.chatId===peer)mwRefreshDmComposer(peer).catch(console.warn);}
+    }else if(scope==='group')window.MWChat?.noteSent?.(peer,sent);
+  }
+  async function sendQueued(scope,peer,text,files,reply){
+    const uid=authUser(),thread=pendingThread();
+    if(!uid||!((scope==='dm'&&S.chatId===peer)||(scope==='group'&&S.chatId==='g:'+peer)))return false;
+    const list=files.length?files:[null];
+    const pendingBytes=[...pendingSends.values()].reduce((n,x)=>n+(x.payload?.file?.size||0),0);
+    if(pendingSends.size+list.length>50||pendingBytes+files.reduce((n,f)=>n+f.size,0)>50*1024*1024)throw Error(L('Yuborilmagan fayllar limiti to‘ldi','Слишком много неотправленных файлов','Too many unsent files'));
+    const items=list.map((file,i)=>{
+      const body=(i===0&&text)||(file?.type.startsWith('image/')?'Rasm':'Fayl: '+(file?.name||'Fayl'));
+      const id=beginPending(body,{scope,peer,reply:i===0?reply:null,file,media:null});
+      return pendingSends.get(id);
+    });
+    // Clear the composer once the queue owns the original files; keep failed items for explicit retry.
+    const form=document.querySelector(scope==='dm'?'#msgForm':'#mwGroupMessage');
+    if(form&&form.dataset.id===peer&&pendingThread()===thread){form.reset();clearAttachment(form);clearReply();}
+    for(const item of items){
+      if(authUser()!==uid)break;
+      try{item.retrying=true;const sent=await submitPending(item);if(!sent)throw Error('Yuborilmadi');displaySent(item,sent);}
+      catch(err){if(authUser()===uid){finishPending(item.id,true);toast(ux(err.message||'Yuborilmadi'));}}
+      finally{item.retrying=false;}
+    }
+    return true;
+  }
+  async function retryPending(id,button){
+    const item=pendingSends.get(id);
+    if(!item?.payload||item.thread!==pendingThread()||!authUser()||item.retrying)return;
+    item.retrying=true;button.disabled=true;
+    try{const sent=await submitPending(item);if(!sent)throw Error('Yuborilmadi');displaySent(item,sent);}
+    catch(err){toast(ux(err.message||'Yuborilmadi'));}
     finally{item.retrying=false;button.disabled=false;}
   }
   function appendDated(m,html){
@@ -283,7 +321,7 @@ window.MWV11=(()=>{
       throw Error('Bu rasmni 500 KB gacha kichraytirib bo‘lmadi. Boshqa rasm tanlang.');
     }finally{bmp.close?.()}
   }
-  async function uploadAttachment(form,scope,threadId,selectedFile){
+  async function uploadAttachment(form,scope,threadId,selectedFile,expectedUid=authUser()){
     let file=selectedFile||form?.querySelector('input[name="attachment"]')?.files?.[0];
     if(!file)return {};
     const type=mimeTypes[file.type];
@@ -295,7 +333,7 @@ window.MWV11=(()=>{
     }else if(file.size>10485760)throw Error('Fayl 10 MB dan oshmasin');
     if(!file.size)throw Error('Bo‘sh faylni yuborib bo‘lmaydi');
     const uid=authUser(),id=String(threadId||'');
-    if(!uid)throw Error('Akkauntga kiring');
+    if(!uid||uid!==expectedUid)throw Error('Akkaunt o‘zgardi');
     const isUUID=/^[0-9a-f-]{36}$/i.test(id);
     if((scope==='dm'||scope==='group')&&!isUUID)throw Error('Suhbat topilmadi');
     const folder=scope==='dm'?'dm/'+uid+'/'+id:
@@ -1036,5 +1074,5 @@ window.MWV11=(()=>{
     else refreshRoomReceipts(scope,rows).catch(console.warn);
   },10000);
 
-  return {resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
+  return {sendQueued,resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
