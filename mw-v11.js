@@ -79,7 +79,7 @@ window.MWV11=(()=>{
   function dated(rows,render){
     if(!Array.isArray(rows)||!rows.length)return '';
     let prev='';
-    return rows.map((m,i)=>{
+    return rows.filter(m=>!forgotten.has(forgetKey(m.group_id||S.chatId?.startsWith('g:')?'group':S.chatId==='world'?'world':'dm',m.id))).map((m,i)=>{
       const key=chatDateKey(m.created_at);
       const divider=key&&key!==prev?dateMarker(m.created_at):'';
       prev=key;
@@ -108,7 +108,7 @@ window.MWV11=(()=>{
   function appendDated(m,html){
     const holder=document.getElementById('msgs');
     if(!holder)return;
-    if(m.id&&holder.querySelector('[data-v11-msg="'+m.id+'"]'))return;
+    if(m.id&&(forgotten.has(forgetKey(S.chatId?.startsWith('g:')?'group':S.chatId==='world'?'world':'dm',m.id))||holder.querySelector('[data-v11-msg="'+m.id+'"]')))return;
     holder.querySelectorAll(':scope > p.muted').forEach(p=>p.remove());
     const key=chatDateKey(m.created_at);
     const prev=holder.dataset.mw11LastDay||'';
@@ -443,19 +443,15 @@ window.MWV11=(()=>{
     if(res.data)V.rows.set(rxKey(scope,id),res.data);
     return res.data;
   }
+  const L=(uz,ru,en)=>S.lang==='ru'?ru:S.lang==='en'?en:uz;
   async function menu(scope,id){
-    const m=await fetchMessage(scope,id);if(!m)return;
+    const thread=S.chatId,m=await fetchMessage(scope,id);if(!m||S.chatId!==thread)return;
     V.activeMessage={scope,id};
     const own=isMine(m,scope),emoji=['👍','❤️','😂','🔥','👏','😮','🎉','😢'];
-    dialog(S.lang==='ru'?'Действия с сообщением':S.lang==='en'?'Message actions':'Xabar amallari','<div class="mw11-menu-text">'+esc(m.body||'')+'</div>'+
-      '<div class="mw11-emoji-row">'+emoji.map(em=>'<button type="button" data-v11="react" data-id="'+esc(id)+'" data-scope="'+scope+'" data-emoji="'+em+'">'+em+'</button>').join('')+'</div>'+
-      '<div class="mw11-actions">'+
-      '<button data-v11="reply" data-id="'+esc(id)+'" data-scope="'+scope+'">'+ico('chat',18)+' '+T('reply')+'</button>'+
-      '<button data-v11="copy" data-id="'+esc(id)+'" data-scope="'+scope+'">'+ico('bookmark',18)+' '+T('copy')+'</button>'+
-      '<button data-v11="forward" data-id="'+esc(id)+'" data-scope="'+scope+'">'+ico('send',18)+' '+T('forward')+'</button>'+
-      '<button data-v11="save" data-id="'+esc(id)+'" data-scope="'+scope+'">'+ico('bookmark',18)+' '+T('save')+'</button>'+
-      (own?'<button data-v11="edit" data-id="'+esc(id)+'" data-scope="'+scope+'">'+ico('settings',18)+' '+T('edit')+'</button>'+
-        '<button class="danger-text" data-v11="delete" data-id="'+esc(id)+'" data-scope="'+scope+'">'+ico('x',18)+' '+T('remove')+'</button>':'')+'</div>');
+    const attrs=' data-id="'+esc(id)+'" data-scope="'+scope+'"';
+    const action=(name,glyph,label,danger=false)=>'<button type="button" class="'+(danger?'danger-text':'')+'" data-v11="'+name+'"'+attrs+'>'+ico(glyph,18)+'<span>'+esc(label)+'</span></button>';
+    dialog(L('Xabar amallari','Действия с сообщением','Message actions'),'<div class="mw11-compact-menu"><div class="mw11-emoji-row">'+emoji.map(em=>'<button type="button" data-v11="react"'+attrs+' data-emoji="'+em+'">'+em+'</button>').join('')+'</div><div class="mw11-actions">'+
+      action('reply','chat',T('reply'))+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+action('delete','trash',T('remove'),true)+'</div></div>');
   }
   function editForm(scope,id,m){
     dialog(T('edit'),'<form id="mw11EditMessage" data-scope="'+scope+'" data-id="'+esc(id)+'">'+
@@ -473,21 +469,54 @@ window.MWV11=(()=>{
     V.rows.delete(rxKey(scope,id));
     close();await refreshThread();
   }
+  const forgotten=new Set();
+  function forgetKey(scope,id){return authUser()+'|'+scope+'|'+id;}
+  function forgetMessage(scope,id){
+    forgotten.add(forgetKey(scope,id));V.rows.delete(rxKey(scope,id));
+    for(const entry of recentThreads.values())entry.rows=entry.rows.filter(m=>m.id!==id);
+    const node=document.querySelector('#msgs [data-v11-msg="'+id+'"]');
+    if(node)(node.closest('.mw11-group-message')||node).remove();
+  }
+  function deleteChoice(title,description,allowBoth,bothLabel,execute){
+    dialog(title,'<form id="mw11DeleteChoice" class="mw11-delete-choice"><p>'+esc(description)+'</p>'+
+      (allowBoth?'<label><input type="checkbox" name="both"><span>'+esc(bothLabel)+'</span></label>':'')+
+      '<div class="mw11-delete-buttons"><button type="button" data-v11="cancel-delete">'+esc(L('Bekor qilish','Отмена','Cancel'))+'</button><button type="submit" class="danger-text">'+esc(T('remove'))+'</button></div></form>');
+    const form=document.getElementById('mw11DeleteChoice');
+    form.addEventListener('submit',async ev=>{ev.preventDefault();ev.stopPropagation();const submit=form.querySelector('[type="submit"]');if(submit.disabled)return;submit.disabled=true;try{await execute(!!form.elements.both?.checked);}catch(err){toast(err.message||'Xatolik');}finally{submit.disabled=false;}});
+  }
   async function deleteMessage(scope,id){
-    if(!await mwConfirm(T('deleteAsk')))return;
-    const original=await fetchMessage(scope,id);
-    const table=scope==='group'?'mw_group_messages':scope==='world'?'world_chat_messages':'messages';
-    const col=scope==='world'?'author_id':'sender_id';
-    const r=await DB.from(table).delete().eq('id',id).eq(col,authUser()).select('id');
-    if(r.error)throw r.error;
-    if(!r.data?.length)throw Error('Bu xabarni o‘chirishga ruxsat yo‘q');
-    if(original?.attachment_path){
-      const removed=await DB.storage.from('mw-chat').remove([original.attachment_path]);
-      if(removed.error)console.warn('Media cleanup:',removed.error);
-      V.mediaCache.delete(original.attachment_path);
-    }
-    V.rows.delete(rxKey(scope,id));
-    close();await refreshThread();
+    const original=await fetchMessage(scope,id),uid=authUser(),thread=S.chatId;
+    if(!original||!uid)return;
+    const own=isMine(original,scope),peer=scope==='dm'?(own?original.recipient_id:original.sender_id):null;
+    deleteChoice(T('remove'),L('Xabarni o‘chirasizmi?','Удалить сообщение?','Delete this message?'),scope==='dm'||own,scope==='dm'?L('U uchun ham o‘chirish','Удалить и у собеседника','Delete for the other person too'):L('Hamma uchun o‘chirish','Удалить у всех','Delete for everyone'),async both=>{
+      if(authUser()!==uid)throw Error('Akkaunt o‘zgardi');
+      if(both&&scope==='dm')check(await DB.rpc('mw_delete_direct_for_both',{p_peer:peer,p_message:id}));
+      else if(both&&own){
+        const table=scope==='group'?'mw_group_messages':'world_chat_messages';
+        const col=scope==='group'?'sender_id':'author_id';
+        const deleted=check(await DB.from(table).delete().eq('id',id).eq(col,uid).select('id'));
+        if(!deleted.length)throw Error(L('O‘chirishga ruxsat yo‘q','Нет разрешения','Permission denied'));
+      }else check(await DB.from('mw_hidden_messages').insert({user_id:uid,scope,message_id:id}));
+      if(both&&own&&original.attachment_path){
+        const removed=await DB.storage.from('mw-chat').remove([original.attachment_path]);if(removed.error)console.warn('Media cleanup:',removed.error);
+        V.mediaCache.delete(original.attachment_path);
+      }
+      forgetMessage(scope,id);close();
+      if(S.page==='chat'&&S.chatId===thread)await refreshThread();
+    });
+  }
+  function deleteThread(thread){
+    const uid=authUser(),peer=thread.slice(2);
+    if(!uid||!thread.startsWith('u:'))return;
+    deleteChoice(L('Chatni o‘chirish','Удалить чат','Delete chat'),L('Suhbatdagi xabarlar o‘chiriladi.','Сообщения в чате будут удалены.','Messages in this chat will be removed.'),true,L('U uchun ham o‘chirish','Удалить и у собеседника','Delete for the other person too'),async both=>{
+      if(authUser()!==uid)throw Error('Akkaunt o‘zgardi');
+      if(both)check(await DB.rpc('mw_delete_direct_for_both',{p_peer:peer}));
+      else check(await DB.from('mw_cleared_chats').upsert({user_id:uid,peer_id:peer,cleared_at:new Date().toISOString()},{onConflict:'user_id,peer_id'}));
+      recentThreads.delete(uid+'|'+peer);V.rows.clear();
+      S.chatPeers=(S.chatPeers||[]).filter(x=>x!==peer);S.chatUnread?.delete(peer);
+      if(S.mwDirectTimes)delete S.mwDirectTimes[peer];if(S.mwLastMessage)delete S.mwLastMessage[peer];
+      close();if(S.chatId===peer){S.chatId=null;backMobileThread();}await chats();
+    });
   }
   async function react(scope,id,emoji){
     const base=DB.from('mw_message_reactions');
@@ -676,24 +705,43 @@ window.MWV11=(()=>{
     close();await applyTheme(thread);toast('Chat foni o‘zgartirildi');
   }
 
-  function chatOptions(thread){
-    const pref=getPref(thread);
-    const tile=(glyph,label,attrs,active=false)=>'<button type="button" class="mw-chat-menu-tile'+(active?' is-selected':'')+'" '+attrs+'>'+ico(glyph,24)+'<span>'+esc(label)+'</span></button>';
+  function chatOptions(thread,inside=false){
+    const pref=getPref(thread),group=thread.startsWith('g:'),g=group?window.MWChat?.groups?.().find(x=>x.id===thread.slice(2)):null;
+    const tile=(glyph,label,attrs,active=false,danger=false)=>'<button type="button" class="mw-chat-menu-tile'+(active?' is-selected':'')+(danger?' danger-text':'')+'" '+attrs+'>'+ico(glyph,24)+'<span>'+esc(label)+'</span></button>';
     const attrs='data-v11="pref" data-thread="'+esc(thread)+'" data-field="';
-    dialog('Chat sozlamalari','<div class="mw-chat-menu-grid">'+
+    const remove=group?(g?.owner_id===authUser()?tile('trash',L('Guruhni o‘chirish','Удалить группу','Delete group'),'data-mw="delete-group" data-id="'+esc(g.id)+'"',false,true):tile('logout',L('Guruhdan chiqish','Покинуть группу','Leave group'),'data-mw="leave-group" data-id="'+esc(thread.slice(2))+'"',false,true)):tile('trash',L('Chatni o‘chirish','Удалить чат','Delete chat'),'data-v11="delete-thread" data-thread="'+esc(thread)+'"',false,true);
+    dialog(L('Chat sozlamalari','Настройки чата','Chat settings'),'<div class="mw-chat-menu-grid">'+
       tile('bookmark',T(pref.pinned?'unpin':'pin'),attrs+'pinned"',pref.pinned)+
       tile('bell',T(pref.muted?'unmute':'mute'),attrs+'muted"',pref.muted)+
       tile('folder',T(pref.archived?'unarch':'arch'),attrs+'archived"',pref.archived)+
-      (thread.startsWith('u:')?tile('image','Chat foni','data-v11="theme-open" data-thread="'+esc(thread)+'"'):'<div id="mwThemeOption" hidden></div>')+'</div>');
+      (inside?'<div id="mwThemeOption" hidden></div>':remove)+'</div>');
     const option=document.getElementById('mwThemeOption');
-    if(option)themeAccess(thread).then(access=>{if(option.isConnected&&access.edit){option.outerHTML=tile('image','Chat foni','data-v11="theme-open" data-thread="'+esc(thread)+'"');}}).catch(console.warn);
+    if(option)themeAccess(thread).then(access=>{if(option.isConnected&&access.edit)option.outerHTML=tile('image',L('Chat foni','Фон чата','Chat background'),'data-v11="theme-open" data-thread="'+esc(thread)+'"');}).catch(console.warn);
+  }
+  function openImage(img){
+    const modal=document.createElement('dialog');modal.className='mw11-image-viewer';modal.innerHTML='<button type="button" aria-label="'+esc(L('Yopish','Закрыть','Close'))+'">'+ico('x',24)+'</button><img alt="">';
+    modal.querySelector('img').src=img.currentSrc||img.src;
+    const end=()=>{modal.close();modal.remove();};
+    modal.addEventListener('click',ev=>{if(ev.target===modal||ev.target.closest('button'))end();});
+    modal.addEventListener('cancel',ev=>{ev.preventDefault();end();});
+    document.body.append(modal);modal.showModal();
+  }
+  function messageAt(ev){
+    const direct=ev.target.closest('.mw11-bubble[data-v11-msg]');if(direct)return direct;
+    if(!ev.target.closest('#msgs')||ev.target.closest('button,a,input,video,.mw-join-event,.mw11-date'))return null;
+    const holder=document.getElementById('msgs');
+    for(const node of holder.querySelectorAll('.mw11-bubble[data-v11-msg]')){const rect=node.getBoundingClientRect();if(ev.clientY>=rect.top&&ev.clientY<=rect.bottom)return node;}
+    return null;
   }
   function handle(e){
     if(V.longPressTriggered){V.longPressTriggered=false;e.preventDefault();e.stopImmediatePropagation();return}
+    if(Date.now()<(V.swipeUntil||0)&&e.target.closest('#msgs')){e.preventDefault();e.stopImmediatePropagation();return;}
+    const image=e.target.closest('#msgs .mw11-image-message');if(image){e.preventDefault();e.stopImmediatePropagation();openImage(image);return;}
+    if(e.target.closest('#msgs a[href],#msgs video'))return;
     if(e.target.closest('.mw-chat-mod-card,.mw-chat-mod-more'))return;
     const a=e.target.closest('[data-v11]');
     if(!a){
-      const bubble=e.target.closest('.mw11-bubble[data-v11-msg]');
+      const bubble=messageAt(e);
       if(bubble&&!e.target.closest('.mw11-react-chip')){
         e.preventDefault();e.stopImmediatePropagation();
         menu(bubble.dataset.v11Scope,bubble.dataset.v11Msg).catch(err=>toast(err.message));
@@ -736,7 +784,9 @@ window.MWV11=(()=>{
       if(act==='saved-open')return savedMessages();
       if(act==='saved-delete')return deleteSaved(id);
       if(act==='menu')return menu(scope,id);
-      if(act==='options')return chatOptions(a.dataset.thread);
+      if(act==='options')return chatOptions(a.dataset.thread,!!a.closest('#conversation'));
+      if(act==='cancel-delete'){close();return;}
+      if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='theme-open')return themePicker(a.dataset.thread);
       if(act==='theme-select')return selectTheme(a.dataset.thread,a.dataset.theme);
       if(act==='filter'){V.filter=a.dataset.filter;document.querySelectorAll('.mw11-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.filter===V.filter));return decorateInbox()}
@@ -746,7 +796,7 @@ window.MWV11=(()=>{
       const m=scope&&id?await fetchMessage(scope,id):null;
       if(act==='reply'&&m)return replyTo(m,scope);
       if(act==='edit'&&m&&isMine(m,scope))return editForm(scope,id,m);
-      if(act==='delete'&&m&&isMine(m,scope))return deleteMessage(scope,id);
+      if(act==='delete'&&m)return deleteMessage(scope,id);
       if(act==='copy'&&m){await navigator.clipboard.writeText(m.body||'');close();toast(T('copy'));return}
       if(act==='forward')return forwardMenu(scope,id);
       if(act==='save'&&m)return saveMessage(scope,id);
@@ -755,7 +805,11 @@ window.MWV11=(()=>{
     run().catch(err=>{console.error('MWV11:',err);toast(err.message||'Xatolik')});
   }
   // Telegram-like press-and-hold: per-chat settings without intrusive dots.
-  let pressX=0,pressY=0;
+  let pressX=0,pressY=0,swipe=null;
+  window.addEventListener('pointerdown',ev=>{if(ev.pointerType==='mouse'||ev.target.closest('a,button,video,input'))return;const b=messageAt(ev);if(b)swipe={node:b,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId};},true);
+  window.addEventListener('pointermove',ev=>{if(!swipe||ev.pointerId!==swipe.pointer)return;const dx=ev.clientX-swipe.x,dy=ev.clientY-swipe.y;if(Math.abs(dy)>20&&Math.abs(dy)>Math.abs(dx)){swipe.node.style.transform='';swipe=null;return;}if(dx<0&&Math.abs(dx)>Math.abs(dy)*1.5)swipe.node.style.transform='translateX('+Math.max(-64,dx)+'px)';},true);
+  window.addEventListener('pointerup',ev=>{if(!swipe||ev.pointerId!==swipe.pointer)return;const a=swipe;swipe=null;a.node.style.transform='';if(ev.clientX-a.x< -45&&Math.abs(ev.clientY-a.y)<35){V.swipeUntil=Date.now()+450;fetchMessage(a.node.dataset.v11Scope,a.node.dataset.v11Msg).then(m=>{if(m&&a.node.isConnected)replyTo(m,a.node.dataset.v11Scope);}).catch(err=>toast(err.message));}},true);
+  window.addEventListener('pointercancel',()=>{if(swipe)swipe.node.style.transform='';swipe=null;},true);
   window.addEventListener('pointerdown',ev=>{
     const node=ev.target.closest('#chatRows .chat-peer[data-mw11-thread]');
     if(!node||ev.pointerType==='mouse')return;
@@ -772,7 +826,8 @@ window.MWV11=(()=>{
   for(const name of ['pointerup','pointercancel','scroll'])
     window.addEventListener(name,()=>clearTimeout(V.longPressTimer),true);
   window.addEventListener('contextmenu',ev=>{
-    const bubble=ev.target.closest('.mw11-bubble[data-v11-msg]');
+    if(ev.target.closest('a,video'))return;
+    const bubble=messageAt(ev);
     const chat=ev.target.closest('#chatRows .chat-peer[data-mw11-thread]');
     if(!bubble&&!chat)return;
     ev.preventDefault();ev.stopImmediatePropagation();
@@ -781,7 +836,7 @@ window.MWV11=(()=>{
   },true);
   window.addEventListener('click',handle,true);
   window.addEventListener('keydown',event=>{
-    if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-v11="options"]'))handle(event);
+    if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-v11="options"],.mw11-bubble[data-v11-msg]'))handle(event);
   },true);
   window.addEventListener('input',event=>{
     if(event.target.id==='mw11InboxSearch'){V.search=event.target.value;decorateInbox()}
@@ -893,5 +948,5 @@ window.MWV11=(()=>{
     else refreshRoomReceipts(scope,rows).catch(console.warn);
   },5000);
 
-  return {beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
+  return {forgetMessage,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
