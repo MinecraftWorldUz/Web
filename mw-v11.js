@@ -791,17 +791,17 @@ window.MWV11=(()=>{
     stopAmbient();themeCache.set(cacheKey,id);holder.dataset.mwTheme=id;holder.dataset.mwThemeReady='1';ambientControl(id);
     holder.querySelector('.mw-theme-particles')?.remove();
     const symbols={autumn:'',embers:'',snow:'',portal:'',fireflies:''};
-    if(Object.hasOwn(symbols,id)){
+    if(Object.hasOwn(symbols,id)&&!navigator.connection?.saveData&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       const particles=document.createElement('div');
       particles.className='mw-theme-particles';
       particles.setAttribute('aria-hidden','true');
-      for(let i=0,n=(navigator.connection?.saveData||matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.hardwareConcurrency<=4)?10:24;i<n;i++){
+      for(let i=0,n=(innerWidth<=760||navigator.hardwareConcurrency<=4)?3:6;i<n;i++){
         const particle=document.createElement('span');
         particle.className='mw-theme-particle';
         particle.textContent=symbols[id];
         particle.style.left=((i*19+7)%94)+'%';particle.style.setProperty('--particle-drift',((i%5)-2)*28+'px');
         particle.style.animationDelay=(-i*1.8)+'s';
-        particle.style.animationDuration=(id==='autumn'?0.9+i%4*.25:8+i%4*3)+'s';
+        particle.style.animationDuration=(12+i%4*3)+'s';
         particles.append(particle);
       }
       holder.prepend(particles);
@@ -818,7 +818,7 @@ window.MWV11=(()=>{
         'class="mw-theme-choice '+(id===current?'chosen':'')+'">'+
         '<span class="mw-theme-swatch" data-theme="'+id+'">'+'</span>'+
         '<strong>'+esc(label)+'</strong><small>'+(premiumThemes.has(id)?'Premium':'Oddiy')+'</small></button>').join('')+'</div>'+
-      '<p class="muted mw-theme-credit">Maxsus fonlarda kamera effekti va ixtiyoriy fon ovozi mavjud.</p>');
+      '<p class="muted mw-theme-credit">Maxsus fonlarda yengil zarracha animatsiyasi va ixtiyoriy fon ovozi mavjud.</p>');
   }
   async function selectTheme(thread,id){
     if(!themes.some(t=>t[0]===id))throw Error('Fon topilmadi');
