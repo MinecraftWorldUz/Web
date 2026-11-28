@@ -90,18 +90,51 @@ window.MWV11=(()=>{
     const h=document.getElementById('msgs');if(!h||item.thread!==pendingThread()||S.page!=='chat'||h.querySelector('[data-pending-id="'+item.id+'"]'))return;
     const node=document.createElement('div');node.className='bubble mine mw11-bubble';node.dataset.pendingId=item.id;
     node.innerHTML='<div class="bubble-body">'+esc(item.body)+'</div><div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda" aria-label="Yuborilmoqda"></span></small></div>';
-    h.querySelectorAll(':scope > p.muted').forEach(p=>p.remove());h.append(node);h.scrollTop=h.scrollHeight;
+    h.querySelectorAll(':scope > p.muted').forEach(p=>p.remove());h.append(node);
+    if(item.failed)paintPendingFailure(node,item);
+    else h.scrollTop=h.scrollHeight;
   }
-  function beginPending(body){
-    const item={id:crypto.randomUUID(),thread:pendingThread(),body,created_at:new Date().toISOString()};
-    pendingSends.set(item.id,item);drawPending(item);return item.id;
+  function paintPendingFailure(node,item){
+    const mark=node.querySelector('.mw-pending-clock');if(mark){mark.className='';mark.textContent=' !';mark.title=L('Yuborilmadi','Не отправлено','Not sent');}
+    if(item?.payload&&!node.querySelector('.mw21-retry')){
+      const btn=document.createElement('button');btn.type='button';btn.className='mw21-retry';btn.dataset.v11='retry-pending';btn.dataset.id=item.id;btn.textContent=L('Qayta yuborish','Отправить повторно','Retry sending');node.append(btn);
+    }
+  }
+  function beginPending(body,payload=null){
+    const item={id:crypto.randomUUID(),thread:pendingThread(),body,created_at:new Date().toISOString(),payload,failed:false};
+    pendingSends.set(item.id,item);while(pendingSends.size>50)pendingSends.delete(pendingSends.keys().next().value);drawPending(item);return item.id;
   }
   function restorePending(){for(const item of pendingSends.values())drawPending(item)}
   function finishPending(id,failed=false){
-    const item=pendingSends.get(id);pendingSends.delete(id);
-    const node=document.querySelector('#msgs [data-pending-id="'+id+'"]');
-    if(node&&failed){const mark=node.querySelector('.mw-pending-clock');if(mark){mark.className='';mark.textContent=' !';mark.title='Yuborilmadi';}}
-    else node?.remove();
+    const item=pendingSends.get(id),node=document.querySelector('#msgs [data-pending-id="'+id+'"]');
+    if(failed){if(item){item.failed=true;if(!item.payload)pendingSends.delete(id);}if(node)paintPendingFailure(node,item);}
+    else{pendingSends.delete(id);node?.remove();}
+  }
+  async function retryPending(id,button){
+    const item=pendingSends.get(id),uid=authUser();if(!item?.payload||item.thread!==pendingThread()||!uid||item.retrying)return;
+    if(!navigator.onLine){toast(L('Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'));return;}
+    item.retrying=true;button.disabled=true;
+    const scope=item.payload.scope,table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages',authorKey=scope==='world'?'author_id':'sender_id';
+    try{
+      // Reuse the original UUID to avoid duplicate sends after a lost response.
+      let result=await DB.from(table).select('*').eq('id',id).eq(authorKey,uid).maybeSingle();
+      if(result.error)throw result.error;
+      if(!result.data){
+        const data={id,body:item.body,[authorKey]:uid,reply_to:item.payload.reply||null};
+        if(scope==='dm')data.recipient_id=item.payload.peer;
+        if(scope==='group')data.group_id=item.payload.peer;
+        result=await DB.from(table).insert(data).select('*').single();
+        if(result.error&&result.error.code==='23505')result=await DB.from(table).select('*').eq('id',id).eq(authorKey,uid).single();
+      }
+      const sent=check(result);
+      if(!sent)throw Error('Yuborilmadi');
+      finishPending(id);
+      if(authUser()!==uid||item.thread!==pendingThread()||S.page!=='chat')return;
+      const html=scope==='group'?window.MWChat?.historyBubble?.(sent,S.me,[sent])||bubble(sent,scope,[sent]):bubble(sent,scope,[sent]);
+      appendDated(sent,html);afterRender([sent],scope);
+      if(scope==='dm'){const peer=item.payload.peer;S.mwDirectTimes={...S.mwDirectTimes,[peer]:Date.now()};S.mwLastMessage={...S.mwLastMessage,[peer]:'Siz: '+sent.body.slice(0,65)};if(!S.chatPeers?.includes(peer))S.chatPeers=[peer,...(S.chatPeers||[])];chatRows();mwRefreshDmComposer(peer).catch(console.warn);}
+    }catch(err){toast(err.message||'Yuborilmadi');}
+    finally{item.retrying=false;button.disabled=false;}
   }
   function appendDated(m,html){
     const holder=document.getElementById('msgs');
@@ -165,7 +198,7 @@ window.MWV11=(()=>{
     const more=document.createElement('button');more.className='mw21-history-more';more.type='button';more.textContent=L('Eski xabarlarni yuklash','Загрузить старые сообщения','Load older messages');
     holder.prepend(more);
     const load=async()=>{
-      if(state.busy||state.done||!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
+      if(state.busy||state.done||!more.isConnected||!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
       state.busy=true;more.disabled=true;
       try{
         const table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages';
@@ -175,7 +208,7 @@ window.MWV11=(()=>{
         const first=state.first;
         q=q.or('created_at.lt.'+first.created_at+',and(created_at.eq.'+first.created_at+',id.lt.'+first.id+')');
         const page=check(await q.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(40));
-        if(!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
+        if(!more.isConnected||!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
         if(page.length)state.first=page[page.length-1];
         const older=page.slice().reverse().filter(m=>!holder.querySelector('[data-v11-msg="'+m.id+'"],[data-mw-history-id="'+m.id+'"]'));
         const people=scope==='group'?await users(older.map(m=>m.sender_id)):scope==='world'?await users(older.map(m=>m.author_id)):{};
@@ -839,6 +872,7 @@ window.MWV11=(()=>{
       if(act==='menu')return menu(scope,id);
       if(act==='options')return chatOptions(a.dataset.thread,!!a.closest('#conversation'));
       if(act==='cancel-delete'){close();return;}
+      if(act==='retry-pending')return retryPending(id,a);
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='theme-open')return themePicker(a.dataset.thread);
       if(act==='theme-select')return selectTheme(a.dataset.thread,a.dataset.theme);
@@ -984,6 +1018,7 @@ window.MWV11=(()=>{
     clearReply();
     if(S.page==='chat')window.scrollTo(0,0);
   }
+  function resetAccountCache(){V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
   function consumeLongPress(){
     if(!V.longPressTriggered)return false;
     V.longPressTriggered=false;
@@ -1001,5 +1036,5 @@ window.MWV11=(()=>{
     else refreshRoomReceipts(scope,rows).catch(console.warn);
   },10000);
 
-  return {forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
+  return {resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
