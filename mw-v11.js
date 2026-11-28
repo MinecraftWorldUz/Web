@@ -571,7 +571,7 @@ window.MWV11=(()=>{
     const attrs=' data-id="'+esc(id)+'" data-scope="'+scope+'"';
     const action=(name,glyph,label,danger=false)=>'<button type="button" class="'+(danger?'danger-text':'')+'" data-v11="'+name+'"'+attrs+'>'+ico(glyph,18)+'<span>'+esc(label)+'</span></button>';
     dialog(L('Xabar amallari','Действия с сообщением','Message actions'),'<div class="mw11-compact-menu"><div class="mw11-emoji-row">'+emoji.map(em=>'<button type="button" data-v11="react"'+attrs+' data-emoji="'+em+'">'+em+'</button>').join('')+'</div><div class="mw11-actions">'+
-      action('reply','chat',T('reply'))+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+(!own?action('report-user','flag','Yuboruvchi ustidan shikoyat',true):'')+(moderator&&!own?action('moderate-delete','trash','Guruhdan xabarni o‘chirish',true):'')+action('delete','trash',T('remove'),true)+'</div></div>');
+      action('reply','chat',T('reply'))+action('copy','copy',T('copy'))+(own?action('edit','edit',T('edit')):'')+(!own?action('report-user','flag','Shikoyat',true):'')+(moderator&&!own?action('moderate-delete','trash','Hamma uchun o‘chirish',true):'')+action('delete','trash',T('remove'),true)+'</div></div>');
   }
   function editForm(scope,id,m){
     dialog(T('edit'),'<form id="mw11EditMessage" data-scope="'+scope+'" data-id="'+esc(id)+'">'+
