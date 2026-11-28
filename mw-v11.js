@@ -107,12 +107,13 @@ window.MWV11=(()=>{
     const holder=document.getElementById('msgs');
     if(!holder)return;
     if(m.id&&(forgotten.has(forgetKey(S.chatId?.startsWith('g:')?'group':S.chatId==='world'?'world':'dm',m.id))||holder.querySelector('[data-v11-msg="'+m.id+'"]')))return;
+    const nearBottom=holder.scrollHeight-holder.scrollTop-holder.clientHeight<120;
     holder.querySelectorAll(':scope > p.muted').forEach(p=>p.remove());
     const key=chatDateKey(m.created_at);
     const prev=holder.dataset.mw11LastDay||'';
     holder.insertAdjacentHTML('beforeend',(key&&key!==prev?dateMarker(m.created_at):'')+html);
     if(key)holder.dataset.mw11LastDay=key;
-    holder.scrollTop=holder.scrollHeight;
+    if(nearBottom||isMine(m,S.chatId?.startsWith('g:')?'group':S.chatId==='world'?'world':'dm'))holder.scrollTop=holder.scrollHeight;
   }
   function syncLastDate(rows){
     const holder=document.getElementById('msgs');
@@ -151,10 +152,49 @@ window.MWV11=(()=>{
       }
     }
   }
-  function afterRender(rows,scope){
+  const historyStates=new WeakMap();
+  function historySetup(rows,scope){
+    const holder=document.getElementById('msgs');if(!holder||!rows?.length)return;
+    const uid=authUser(),thread=S.chatId;let state=historyStates.get(holder);
+    if(state&&state.thread===thread&&state.uid===uid&&holder.querySelector('.mw21-history-more'))return;
+    if(state&&state.thread===thread&&state.uid===uid&&state.done&&rows.length<40)return;
+    const sorted=rows.slice().sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
+    state={uid,thread,scope,first:sorted[0],busy:false,done:rows.length<(scope==='group'?65:55)};
+    historyStates.set(holder,state);
+    if(state.done)return;
+    const more=document.createElement('button');more.className='mw21-history-more';more.type='button';more.textContent=L('Eski xabarlarni yuklash','Загрузить старые сообщения','Load older messages');
+    holder.prepend(more);
+    const load=async()=>{
+      if(state.busy||state.done||!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
+      state.busy=true;more.disabled=true;
+      try{
+        const table=scope==='dm'?'messages':scope==='group'?'mw_group_messages':'world_chat_messages';
+        let q=DB.from(table).select('*');
+        if(scope==='dm')q=q.or('and(sender_id.eq.'+uid+',recipient_id.eq.'+thread+'),and(sender_id.eq.'+thread+',recipient_id.eq.'+uid+')');
+        if(scope==='group')q=q.eq('group_id',thread.slice(2));
+        const first=state.first;
+        q=q.or('created_at.lt.'+first.created_at+',and(created_at.eq.'+first.created_at+',id.lt.'+first.id+')');
+        const page=check(await q.order('created_at',{ascending:false}).order('id',{ascending:false}).limit(40));
+        if(!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
+        if(page.length)state.first=page[page.length-1];
+        const older=page.slice().reverse().filter(m=>!holder.querySelector('[data-v11-msg="'+m.id+'"],[data-mw-history-id="'+m.id+'"]'));
+        const people=scope==='group'?await users(older.map(m=>m.sender_id)):scope==='world'?await users(older.map(m=>m.author_id)):{};
+        if(!holder.isConnected||S.chatId!==thread||authUser()!==uid)return;
+        const before=holder.scrollHeight,scroll=holder.scrollTop;
+        const html=dated(older,m=>scope==='group'?window.MWChat?.historyBubble?.(m,people[m.sender_id],older)||bubble(m,scope,older):scope==='world'?'<div class="world-message" data-mw-history-id="'+esc(m.id)+'"><b>'+esc(people[m.author_id]?.display_name||people[m.author_id]?.username||'')+'</b>'+bubble(m,scope,older)+'</div>':bubble(m,scope,older));
+        more.insertAdjacentHTML('afterend',html);state.done=page.length<40;if(state.done)more.remove();
+        holder.scrollTop=scroll+holder.scrollHeight-before;
+        if(older.length)afterRender(older,scope,true);
+      }catch(err){toast(err.message||L('Yuklab bo‘lmadi','Ошибка загрузки','Unable to load'));}
+      finally{state.busy=false;more.disabled=false;}
+    };
+    more.addEventListener('click',load);
+    holder.addEventListener('scroll',()=>{if(holder.scrollTop<45&&!state.done)load();},{passive:true});
+  }
+  function afterRender(rows,scope,older=false){
     restorePending();
     if(!rows?.length)return;
-    syncLastDate(rows);
+    if(!older){syncLastDate(rows);historySetup(rows,scope);}
     hydrateSharedMods().catch(console.warn);
     const holder=document.getElementById('msgs');if(holder&&!holder.dataset.mwTheme)applyTheme(scope==='world'?'world':scope==='group'?S.chatId:'u:'+S.chatId).catch(console.warn);
     for(const m of rows)if(m.id)V.rows.set(rxKey(scope,m.id),m);
@@ -680,7 +720,7 @@ window.MWV11=(()=>{
       const particles=document.createElement('div');
       particles.className='mw-theme-particles';
       particles.setAttribute('aria-hidden','true');
-      for(let i=0;i<32;i++){
+      for(let i=0,n=(navigator.connection?.saveData||matchMedia('(prefers-reduced-motion: reduce)').matches||navigator.hardwareConcurrency<=4)?10:24;i<n;i++){
         const particle=document.createElement('span');
         particle.className='mw-theme-particle';
         particle.textContent=symbols[id];
@@ -959,7 +999,7 @@ window.MWV11=(()=>{
     if(!rows.length)return;
     if(scope==='dm')refreshDmReceipts().catch(console.warn);
     else refreshRoomReceipts(scope,rows).catch(console.warn);
-  },5000);
+  },10000);
 
   return {forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
