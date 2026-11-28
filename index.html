@@ -2772,6 +2772,33 @@ html.mw-page-hidden .winter-flake,html.mw-page-hidden #msgs .mw-theme-particle{a
 .mw-storage-offer{position:fixed;z-index:150;bottom:calc(85px + env(safe-area-inset-bottom));right:12px;width:min(360px,calc(100vw - 24px));padding:16px;border-radius:16px;background:#162e46;color:#eff8ff;border:1px solid #6389a5;box-shadow:0 8px 28px #0005}
 .mw-storage-offer p{margin:7px 0;color:#c1d6e6;font-size:14px;line-height:1.5}
 #mw-settings-loading{padding:18px 0;text-align:center}
+
+/* Compact chat actions and a fullscreen, site-owned picture viewer. */
+#overlay .dialog:has(.mw11-compact-menu),#overlay .dialog:has(.mw11-delete-choice){width:min(350px,calc(100vw - 26px));max-height:90dvh}
+#overlay .dialog:has(.mw11-compact-menu) .dialoghead,#overlay .dialog:has(.mw11-delete-choice) .dialoghead{padding:11px 14px;min-height:0}
+#overlay .dialog:has(.mw11-compact-menu) .dialoghead .iconbtn,#overlay .dialog:has(.mw11-delete-choice) .dialoghead .iconbtn{width:32px;height:32px;min-width:32px;min-height:32px;padding:4px;border-radius:9px;box-shadow:none}
+#overlay .dialog:has(.mw11-compact-menu) .dialogbody,#overlay .dialog:has(.mw11-delete-choice) .dialogbody{padding:12px 14px}
+.mw11-compact-menu .mw11-emoji-row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:0 0 9px}
+.mw11-compact-menu .mw11-emoji-row>button{font-size:19px;line-height:1.2;min-width:0;padding:5px 1px;min-height:34px;border-radius:9px;box-shadow:none}
+.mw11-compact-menu .mw11-actions{gap:4px;margin:0}
+.mw11-compact-menu .mw11-actions>button{min-height:38px;padding:7px 10px;font-size:13px;border-radius:9px;box-shadow:none;gap:9px}
+.mw-chat-menu-grid .danger-text,.mw11-compact-menu .danger-text,.mw11-delete-buttons .danger-text{color:#ff9da4!important;border-color:#805059!important}
+.mw11-delete-choice{display:grid;gap:12px}
+.mw11-delete-choice p{margin:0;font-size:14px;line-height:1.5}
+.mw11-delete-choice label{display:flex;align-items:center;gap:9px;padding:10px;background:#20384e;border-radius:10px;font-size:13px;cursor:pointer}
+.mw11-delete-choice input[type=checkbox]{width:19px;height:19px;accent-color:#91cbea;flex:none}
+.mw11-delete-buttons{display:flex;justify-content:flex-end;gap:7px}
+.mw11-delete-buttons button{border:1px solid #395a73;border-radius:10px;background:#1c354c;color:#e4f2ff;padding:8px 13px;min-height:38px;font-size:13px;box-shadow:none}
+.mw11-delete-buttons .danger-text{background:#54323b}
+#msgs{touch-action:pan-y;overscroll-behavior:contain}
+#msgs .mw11-bubble{touch-action:pan-y;transition:transform .12s ease-out}
+#msgs .mw11-image-message{cursor:zoom-in}
+.mw11-image-viewer{padding:0!important;margin:auto!important;border:0!important;background:#08111c!important;color:white;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;overflow:hidden;box-shadow:none;outline:0}
+.mw11-image-viewer[open]{display:grid;place-items:center}
+.mw11-image-viewer::backdrop{background:#050a11}
+.mw11-image-viewer img{display:block;width:100%;height:100%;max-width:100vw;max-height:100dvh;object-fit:contain}
+.mw11-image-viewer button{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;z-index:1;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;background:#1b2c3f;color:white;border:1px solid #536b80;box-shadow:none;padding:0}
+@media(max-width:340px){.mw11-compact-menu .mw11-emoji-row{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -6248,6 +6275,8 @@ function listen(){
     .on('postgres_changes',{event:'INSERT',schema:'public',
       table:'messages',filter:`recipient_id=eq.${S.u.id}`},
       p=>{onIncomingDirect(p.new).catch(console.warn)})
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'messages'},p=>window.MWV11?.onRemoteDelete?.('dm',p.old?.id))
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'mw_group_messages'},p=>window.MWV11?.onRemoteDelete?.('group',p.old?.id))
     .on('postgres_changes',{event:'INSERT',schema:'public',
       table:'world_chat_messages'},
       p=>{onIncomingWorld(p.new).catch(console.warn)})
@@ -7300,7 +7329,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=26').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=27').catch(console.warn);
   });
 }
 
@@ -7547,6 +7576,6 @@ function mwInstallBackGuard(){
 </script>
 <script src="./mw-live-chat.js?v=groups36"></script>
 <script src="./chat-landscapes.js?v=2"></script>
-<script src="./mw-v11.js?v=20"></script>
+<script src="./mw-v11.js?v=21"></script>
 </body>
 </html>
