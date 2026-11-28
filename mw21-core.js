@@ -1225,7 +1225,7 @@ async function profileInfo(id){
   const show=person=>{
     const date=person.created_at?new Date(person.created_at):null;
     const joined=date&&Number.isFinite(date.getTime())?date.toLocaleDateString(S.lang==='ru'?'ru-RU':S.lang==='en'?'en-US':'uz-UZ',{day:'numeric',month:'long',year:'numeric'}):'Ma’lumot yo‘q';
-    dialog('Akkaunt ma’lumotlari','<div class="mw-profile-info"><div class="mw-profile-info-person">'+avatar(person,true)+'<div><strong>@'+e(person.username)+tick(person)+'</strong><small>'+e(person.display_name||'')+'</small></div></div><div class="mw-profile-info-row">'+ico('clock',21)+'<div><small>Akkaunt ochilgan sana</small><b>'+e(joined)+'</b></div></div><div class="mw-profile-info-row">'+ico('user',21)+'<div><small>Akkaunt ID</small><b>#'+e(person.public_id??'—')+'</b></div></div>'+(S.u?.id!==id?'<button type="button" class="mw-profile-report" data-act="reportUser" data-id="'+e(id)+'">'+ico('flag',20)+' Shikoyat qilish</button>':'')+'</div>');
+    dialog('Akkaunt ma’lumotlari','<div class="mw-profile-info"><div class="mw-profile-info-person">'+avatar(person,true)+'<div><strong>@'+e(person.username)+tick(person)+'</strong><small>'+e(person.display_name||'')+'</small></div></div><div class="mw-profile-info-row">'+ico('clock',21)+'<div><small>Akkaunt ochilgan sana</small><b>'+e(joined)+'</b></div></div><div class="mw-profile-info-row">'+ico('user',21)+'<div><small>Akkaunt ID</small><b>#'+e(person.public_id??'—')+'</b></div></div>'+(S.u?.id!==id?'<button type="button" class="mw-profile-report" data-act="reportUser" data-id="'+e(id)+'">'+ico('flag',20)+' Shikoyat qilish</button><button type="button" class="btn ghost" data-mw24="block" data-id="'+e(id)+'">Bloklash / blokdan chiqarish</button>':'')+'</div>');
   };
   if(p&&p.created_at&&p.public_id!=null){show(p);return;}
   const person=check(await DB.from('profiles').select('id,username,display_name,avatar_url,verified,verified_until,banned_permanently,banned_until,created_at,public_id').eq('id',id).single());
@@ -2585,6 +2585,7 @@ function renderMod(m){
             <p role="status"></p>
           </div>
         </div>
+        <div id="mw24Rating" data-id="${e(m.id)}"><p class="muted">Baholar yuklanmoqda...</p></div>
         <div class="mod-comments-head">
           <h3>${ico('chat',20)} ${t('comments')} (${count(m.comments_count)})</h3>
         </div>
@@ -2666,6 +2667,7 @@ async function openMod(id){
     }).catch(console.warn);
   }
   if(m.status==='approved'){
+    window.MW24?.ratings(id).catch(()=>{const h=$('#mw24Rating');if(h?.dataset.id===id)h.textContent='Baholarni yuklab bo‘lmadi.';});
     registerModView(id).catch(console.warn);
     updateModToggleStates(id).catch(console.warn);
     comments(id).catch(err=>{
@@ -3764,6 +3766,8 @@ async function settings(){
       <h3>Ko‘rinish</h3>
       ${winterSetting()}
       <h3>Akkaunt</h3>
+      <button class="btn ghost" type="button" data-mw24="sessions">Faol qurilmalar va seanslar</button>
+      <button class="btn ghost" type="button" data-mw24="safety">Bloklangan akkauntlar va shikoyatlar</button>
       <div class="settings-row">
         <b>${ico('globe',19)} ${t('language')}</b>
         <select class="field" id="language">
@@ -3831,6 +3835,7 @@ async function admin(){
       <div class="admin-dashboard-title">${ico('shield',24)}
         <div><h3>Modlar tekshiruvi</h3><p class="muted mini">Tasdiqlash uchun modni oching</p></div>
       </div>
+      <div id="mw24Stats" aria-live="polite"></div>
       <div id="adminPending">
         <p class="muted">Tekshiruvdagi modlar yuklanmoqda...</p>
       </div>
@@ -3855,6 +3860,7 @@ async function admin(){
         <div class="admin-lazy">Ochilganda yuklanadi.</div>
       </details>
     </div>`);
+  window.MW24?.stats();
   const panel=$('#adminPending');
   document.querySelectorAll('[data-admin-section]').forEach(section=>{
     section.addEventListener('toggle',()=>{
@@ -4517,7 +4523,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=30').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=40').catch(console.warn);
   });
 }
 
