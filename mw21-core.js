@@ -25,6 +25,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 
 const ICONS={
+device:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 18h4"/>',
+block:'<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
+'admin-add':'<path d="m12 2 9 4v6c0 5-4 9-9 10-5-1-9-5-9-10V6l9-4Z"/><path d="M8 12h8m-4-4v8"/>',
+'admin-remove':'<path d="m12 2 9 4v6c0 5-4 9-9 10-5-1-9-5-9-10V6l9-4Z"/><path d="M8 12h8"/>',
 copy:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
 logout:'<path d="M10 17l5-5-5-5m5 5H3m9-8h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7"/>',
 'paperclip':'<path d="m20 11.5-7.9 7.9a5 5 0 0 1-7.1-7.1l8.2-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.6 1.6 0 0 1-2.3-2.3l7.9-7.9"/>',
@@ -1225,7 +1229,7 @@ async function profileInfo(id){
   const show=person=>{
     const date=person.created_at?new Date(person.created_at):null;
     const joined=date&&Number.isFinite(date.getTime())?date.toLocaleDateString(S.lang==='ru'?'ru-RU':S.lang==='en'?'en-US':'uz-UZ',{day:'numeric',month:'long',year:'numeric'}):'Ma’lumot yo‘q';
-    dialog('Akkaunt ma’lumotlari','<div class="mw-profile-info"><div class="mw-profile-info-person">'+avatar(person,true)+'<div><strong>@'+e(person.username)+tick(person)+'</strong><small>'+e(person.display_name||'')+'</small></div></div><div class="mw-profile-info-row">'+ico('clock',21)+'<div><small>Akkaunt ochilgan sana</small><b>'+e(joined)+'</b></div></div><div class="mw-profile-info-row">'+ico('user',21)+'<div><small>Akkaunt ID</small><b>#'+e(person.public_id??'—')+'</b></div></div>'+(S.u?.id!==id?'<button type="button" class="mw-profile-report" data-act="reportUser" data-id="'+e(id)+'">'+ico('flag',20)+' Shikoyat qilish</button><button type="button" class="btn ghost" data-mw24="block" data-id="'+e(id)+'">Bloklash / blokdan chiqarish</button>':'')+'</div>');
+    dialog('Akkaunt ma’lumotlari','<div class="mw-profile-info"><div class="mw-profile-info-person">'+avatar(person,true)+'<div><strong>@'+e(person.username)+tick(person)+'</strong><small>'+e(person.display_name||'')+'</small></div></div><div class="mw-profile-info-row">'+ico('clock',21)+'<div><small>Akkaunt ochilgan sana</small><b>'+e(joined)+'</b></div></div><div class="mw-profile-info-row">'+ico('user',21)+'<div><small>Akkaunt ID</small><b>#'+e(person.public_id??'—')+'</b></div></div>'+(S.u?.id!==id?'<button type="button" class="mw-profile-report" data-act="reportUser" data-id="'+e(id)+'">'+ico('flag',20)+' Shikoyat qilish</button><button type="button" class="mw24-icon-action" data-mw24="block" data-id="'+e(id)+'" aria-label="Bloklash yoki blokdan chiqarish" title="Bloklash yoki blokdan chiqarish">'+ico('block',21)+'</button>':'')+'</div>');
   };
   if(p&&p.created_at&&p.public_id!=null){show(p);return;}
   const person=check(await DB.from('profiles').select('id,username,display_name,avatar_url,verified,verified_until,banned_permanently,banned_until,created_at,public_id').eq('id',id).single());
@@ -3755,10 +3759,9 @@ async function settings(){
   const uid=S.u.id;
   dialog(t('settings'),'<div id="mw-settings-loading" class="muted" role="status">'+e(ux('Yuklanmoqda...'))+'</div>');
   const settingsLoading=$('#mw-settings-loading');
-  const [fresh,badge,approvalResult]=await Promise.all([DB.from('profiles').select('verified,verified_until').eq('id',uid).maybeSingle(),DB.from('verification_requests').select('id').eq('user_id',uid).eq('status','pending').maybeSingle(),DB.from('mw_chat_settings').select('require_group_approval').eq('user_id',uid).maybeSingle()]);
+  const [fresh,badge]=await Promise.all([DB.from('profiles').select('verified,verified_until').eq('id',uid).maybeSingle(),DB.from('verification_requests').select('id').eq('user_id',uid).eq('status','pending').maybeSingle()]);
   check(fresh);check(badge);if(S.u?.id!==uid)return;if(fresh.data&&S.me)Object.assign(S.me,fresh.data);
   const on=notificationEnabled()&&pushSupported()&&Notification.permission==='granted';
-  const approval=check(approvalResult);
   if(S.u?.id!==uid||!settingsLoading?.isConnected)return;
   dialog(t('settings'),`
     <div class="settings-stack">
@@ -3766,8 +3769,7 @@ async function settings(){
       <h3>Ko‘rinish</h3>
       ${winterSetting()}
       <h3>Akkaunt</h3>
-      <button class="btn ghost" type="button" data-mw24="sessions">Faol qurilmalar va seanslar</button>
-      <button class="btn ghost" type="button" data-mw24="safety">Bloklangan akkauntlar va shikoyatlar</button>
+      <div class="mw24-menu"><button class="mw24-menu-row" type="button" data-mw24="privacy"><span class="mw24-menu-icon">${ico('shield',22)}</span><span>Maxfiylik va xavfsizlik</span><span class="mw24-chevron">${ico('back',17)}</span></button></div>
       <div class="settings-row">
         <b>${ico('globe',19)} ${t('language')}</b>
         <select class="field" id="language">
@@ -3776,7 +3778,6 @@ async function settings(){
           <option value="en" ${S.lang==='en'?'selected':''}>English</option>
         </select>
       </div>
-      <div class="settings-row"><label class="mw-setting-line"><span class="mw-setting-copy"><strong>Guruhga qo‘shish ruxsati</strong><small>Yoqilsa, guruhga qo‘shishdan oldin sizga so‘rov yuboriladi.</small></span><input class="mw-setting-toggle" type="checkbox" role="switch" id="mwGroupApprovalSetting" ${approval?.require_group_approval!==false?'checked':''}></label></div>
       <h3>Bildirishnomalar va ilova</h3>
       ${notificationSetting(on)}
       <div class="settings-row">
@@ -4523,7 +4524,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=40').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=402').catch(console.warn);
   });
 }
 
