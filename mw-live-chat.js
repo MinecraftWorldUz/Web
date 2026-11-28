@@ -43,7 +43,7 @@ window.MWChat=(()=>{
   const ids=member.map(m=>m.group_id);
   const [groups,recent,badgeRows]=await Promise.all([
    ids.length?DB.from('mw_groups').select('*').in('id',ids):Promise.resolve({data:[],error:null}),
-   ids.length?DB.from('mw_group_messages').select('group_id,body,created_at').in('group_id',ids).order('created_at',{ascending:false}).limit(150):Promise.resolve({data:[],error:null}),
+   ids.length?DB.rpc('mw21_group_inbox'):Promise.resolve({data:[],error:null}),
    ids.length?DB.from('mw_group_badges').select('group_id,verified_until').in('group_id',ids):Promise.resolve({data:[],error:null})
   ]);
   check(groups);check(recent);
@@ -621,17 +621,20 @@ window.MWChat=(()=>{
     const files=window.MWV11?.selectedAttachments?.(f)||[];
     if(!text&&!files.length)return;
     let lastBody=text;
-    const pending=window.MWV11?.beginPending?.(text||'Fayl');
+    const sendingUid=S.u.id,replyId=window.MWV11?.replyId?.('group','g:'+f.dataset.id)||null;
+    const pending=window.MWV11?.beginPending?.(text||'Fayl',files.length?null:{scope:'group',peer:f.dataset.id,reply:replyId});
     try{
     for(const [i,file] of (files.length?files:[null]).entries()){
       const media=file?await window.MWV11.uploadAttachment(f,'group',f.dataset.id,file):{};
       const body=(i===0&&text)||(media.attachment_type==='image'?'Rasm':'Fayl: '+(media.attachment_name||'Fayl'));
-      const result=check(await DB.from('mw_group_messages').insert({group_id:f.dataset.id,sender_id:S.u.id,body,...media,
-        reply_to:i===0?(window.MWV11?.replyId?.('group','g:'+f.dataset.id)||null):null}).select('id,sender_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type,is_join_event').single());
+      if(S.u?.id!==sendingUid)throw Error('Akkaunt o‘zgardi');
+      const result=check(await DB.from('mw_group_messages').insert({group_id:f.dataset.id,sender_id:sendingUid,body,...media,...(!files.length&&pending?{id:pending}:{}),
+        reply_to:i===0?replyId:null}).select('id,sender_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type,is_join_event').single());
       if(S.chatId==='g:'+f.dataset.id){window.MWV11?.finishPending?.(pending);window.MWV11?.appendDated?.(result,groupBubble(result,S.me,[result]));window.MWV11?.afterRender?.([result],'group');}
       lastBody=body;
     }
-    f.reset();window.MWV11?.clearAttachment?.(f);window.MWV11?.clearReply?.();
+    if(S.u?.id!==sendingUid)return;
+    f.reset();window.MWV11?.clearAttachment?.(f);if(S.chatId==='g:'+f.dataset.id)window.MWV11?.clearReply?.();
     window.MWV11?.finishPending?.(pending);
     C.last[f.dataset.id]=Date.now();C.preview[f.dataset.id]='Siz: '+lastBody.slice(0,65);renderGroups();
     }catch(err){window.MWV11?.finishPending?.(pending,true);throw err;}
