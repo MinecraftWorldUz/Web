@@ -1043,7 +1043,6 @@ window.MWV11=(()=>{
       if(act==='mw25-mute'){const thread=a.dataset.thread;dialog('Ovozsiz rejim','<div class="mw24-menu">'+[1,8,24].map(n=>'<button class="mw24-menu-row" data-v11="mw25-mute-save" data-thread="'+esc(thread)+'" data-hours="'+n+'">'+ico('clock',21)+'<span>'+n+' soat</span></button>').join('')+'</div>');return;}
       if(act==='mw25-mute-save'){const thread=a.dataset.thread,hours=Number(a.dataset.hours),uid=authUser();if(!uid||![1,8,24].includes(hours))return;const until=new Date(Date.now()+hours*3600000).toISOString();check(await DB.from('mw_chat_preferences').upsert({user_id:uid,thread_key:thread,muted:false,muted_until:until},{onConflict:'user_id,thread_key'}));if(uid===authUser()){V.prefs.set(thread,{...getPref(thread),muted:false,muted_until:until});close();chatRows();decorateInbox();toast('Ovozsiz rejim yoqildi');}return;}
       if(act==='mw25-mention-pick'){const input=document.querySelector('#conversation .chat-compose [name="body"]'),name=a.dataset.name;if(input&&/^[a-zA-Z0-9_]{2,32}$/.test(name||'')){const pos=input.selectionStart??input.value.length,match=mw25MentionToken(input);if(match){const at=pos-match[1].length-1;input.value=input.value.slice(0,at)+'@'+name+' '+input.value.slice(pos);input.focus();input.setSelectionRange(at+name.length+2,at+name.length+2);}}document.getElementById('mw25MentionChoices')?.remove();return;}
-      if(act==='mw25-record')return mw25Record(a);
       if(act==='mw25-media')return mw25Media(a.dataset.thread);
       if(act==='mw25-media-open')return mw25OpenMedia(a);
       if(act==='mw25-pin'){localStorage.setItem(mw25PinKey(),id);close();mw25PinBar();return;}
@@ -1215,41 +1214,6 @@ window.MWV11=(()=>{
     afterRender([...new Map([...existing.values(),...latest].map(m=>[m.id,m])).values()],scope,true);
     if(scope==='dm')mwRefreshDmComposer(thread).catch(console.warn);
   }
-  let mw25Recorder=null;
-  async function mw25Record(button){
-    if(mw25Recorder){if(mw25Recorder.rec.state==='recording')mw25Recorder.rec.stop();return;}
-    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Bu brauzer ovoz yozishni qo‘llamaydi');
-    const thread=S.chatId,uid=authUser(),form=button.closest('form');
-    if(!uid||!thread||!form)return;
-    button.disabled=true;
-    let stream;
-    try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
-    finally{button.disabled=false;}
-    if(uid!==authUser()||thread!==S.chatId||!button.isConnected){stream.getTracks().forEach(t=>t.stop());return;}
-    const types=['audio/webm','audio/mp4','audio/ogg'];
-    const type=types.find(t=>MediaRecorder.isTypeSupported(t));
-    if(!type){stream.getTracks().forEach(t=>t.stop());throw Error('Ovoz formati qo‘llanmaydi');}
-    let rec;try{rec=new MediaRecorder(stream,{mimeType:type});}catch(e){stream.getTracks().forEach(t=>t.stop());throw e;}
-    const chunks=[],started=Date.now();
-    const state={rec,stream,uid,thread,cancelled:false};mw25Recorder=state;
-    const clean=()=>{clearTimeout(state.timer);stream.getTracks().forEach(t=>t.stop());if(mw25Recorder===state)mw25Recorder=null;button.classList.remove('recording');button.innerHTML=ico('mic',22);button.setAttribute('aria-label','Ovoz yozish');};
-    rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
-    rec.onerror=()=>{state.cancelled=true;clean();toast('Ovoz yozilmadi');};
-    rec.onstop=async()=>{clean();if(state.cancelled||uid!==authUser()||thread!==S.chatId||!form.isConnected||Date.now()-started<500)return;
-      const blob=new Blob(chunks,{type});if(!blob.size||blob.size>10485760){toast('Ovoz hajmi 10 MB dan oshmasin');return;}
-      const ext=type==='audio/mp4'?'m4a':type==='audio/ogg'?'ogg':'webm';
-      const file=new File([blob],'Ovozli xabar.'+ext,{type});
-      if(!await mwConfirm('Ovozli xabar yuborilsinmi?'))return;
-      if(uid!==authUser()||thread!==S.chatId)return;
-      const scope=thread==='world'?'world':thread.startsWith('g:')?'group':'dm',peer=scope==='group'?thread.slice(2):thread;
-      try{await sendQueued(scope,peer,'Ovozli xabar',[file],replyId(scope,thread));}catch(e){toast(e.message);}
-    };
-    try{rec.start();}catch(err){clean();throw err;}button.classList.add('recording');button.innerHTML=ico('stop',22);button.setAttribute('aria-label','Ovoz yozishni tugatish');
-    state.timer=setTimeout(()=>{if(rec.state==='recording')rec.stop();},60000);
-  }
-  function mw25CancelRecording(){const state=mw25Recorder;if(state){state.cancelled=true;if(state.rec.state==='recording')state.rec.stop();state.stream.getTracks().forEach(t=>t.stop());}}
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)mw25CancelRecording();});
-
   let mw25ActivityPrefs=null,mw25ActivityUser=null,mw25ActivityAt=0,mw25TypingAt=0,mw25HeartbeatAt=0;
   async function mw25Activity(typing=false){
     const uid=authUser(),peer=S.chatId;
@@ -1276,7 +1240,7 @@ window.MWV11=(()=>{
     }
   }
   document.addEventListener('input',ev=>{if(ev.target.matches('#conversation .chat-compose [name="body"]')&&ev.target.value.trim()&&Date.now()-mw25TypingAt>3500){mw25TypingAt=Date.now();mw25Activity(true).catch(()=>{});}});
-  setInterval(()=>{if(mw25Recorder&&(mw25Recorder.uid!==authUser()||mw25Recorder.thread!==S.chatId||S.page!=='chat'))mw25CancelRecording();mw25Activity().catch(()=>{});},7000);
+  setInterval(()=>{mw25Activity().catch(()=>{});},7000);
   let mw25MentionSeq=0,mw25MentionTimer=null;
   function mw25MentionToken(input){return input.value.slice(0,input.selectionStart??input.value.length).match(/(?:^|\s)@([a-zA-Z0-9_]{0,32})$/);}
   async function mw25MentionChoices(input){
@@ -1309,7 +1273,6 @@ window.MWV11=(()=>{
           ' multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,application/zip,application/x-zip-compressed">'+
         '</label><div class="mw11-attachment-preview" hidden></div>');
     }
-    if(form&&!form.querySelector('[data-v11="mw25-record"]'))form.insertAdjacentHTML('afterbegin','<button type="button" class="mw25-mic" data-v11="mw25-record" aria-label="Ovoz yozish">'+ico('mic',22)+'</button>');
     if(form&&!form.querySelector('[data-v11="emoji-open"]')){
       form.insertAdjacentHTML('afterbegin','<button type="button" class="mw11-emoji-trigger" data-v11="emoji-open" aria-label="Emoji">☺</button>');
       form.insertAdjacentHTML('beforebegin','<div class="mw11-emoji-panel" id="mw11EmojiPanel" hidden>'+
@@ -1320,7 +1283,7 @@ window.MWV11=(()=>{
 
   // Mobile split-view navigation follows the original V1.1 test design.
   function resetMobileThread(){
-    mw25CancelRecording();document.getElementById('mw25MentionChoices')?.remove();
+    document.getElementById('mw25MentionChoices')?.remove();
     S.mw11MobileOpen=false;
     document.body.classList.remove('mw11-thread-mode');
     const app=document.querySelector('#app');
@@ -1352,14 +1315,14 @@ window.MWV11=(()=>{
     document.querySelector('#conversation .messages')?.scrollTo?.({top:100000,behavior:'instant'});
   }
   function backMobileThread(){
-    mw25CancelRecording();document.getElementById('mw25MentionChoices')?.remove();
+    document.getElementById('mw25MentionChoices')?.remove();
     S.mw11MobileOpen=false;
     document.body.classList.remove('mw11-thread-mode');
     document.querySelector('#app')?.classList.remove('mw11-mobile-thread-open');
     clearReply();
     if(S.page==='chat')window.scrollTo(0,0);
   }
-  function resetAccountCache(){mediaCleanup(true);mw25CancelRecording();V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
+  function resetAccountCache(){mediaCleanup(true);V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
   function consumeLongPress(){
     if(!V.longPressTriggered)return false;
     V.longPressTriggered=false;
