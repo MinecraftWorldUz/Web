@@ -25,7 +25,7 @@ function homeTools(){return '<div class="mw3-section-head"><div><span class="mw3
 function homeFeed(rows){const host=$('#mw3Featured');if(!host)return;const visible=S.homeView!=='saved'&&!S.query.trim()&&S.category==='all'&&(S.gameVersion==='all'||!S.gameVersion)&&rows.length>1;host.hidden=!visible;if(!visible)return;
  const mods=[...rows].sort((a,b)=>(Number(b.downloads_count)||0)-(Number(a.downloads_count)||0)).slice(0,3);
  const signature=mods.map(m=>m.id+':'+m.downloads_count).join('|');if(host.dataset.signature===signature)return;host.dataset.signature=signature;
- host.innerHTML='<div class="mw3-small-head"><strong>'+ico('sparkles',18)+' Ko‘p yuklanganlar</strong><button type="button" data-mw3="discover">Barchasi '+ico('arrow',15)+'</button></div><div class="mw3-featured-list">'+mods.map(modTile).join('')+'</div>';
+ host.innerHTML='<div class="mw3-small-head"><strong>'+ico('sparkles',18)+' Ro‘yxatda ko‘p yuklanganlar</strong><button type="button" data-mw3="discover">Barchasi '+ico('arrow',15)+'</button></div><div class="mw3-featured-list">'+mods.map(modTile).join('')+'</div>';
 }
 function communityHeader(){return '<section class="mw3-page-head"><span class="mw3-kicker">HAMJAMIYAT</span><h1>Birga ijod qil.</h1><p>O‘yinchilar, ommaviy guruhlar va Minecraft jamoalari.</p><div class="mw3-inline">'+button('play','O‘ynash','gamepad')+button('groups','Guruhlar','users')+button('discover','Modlar','compass')+'</div></section>';}
 function profileTools(id,mine){return '<div class="mw3-inline mw3-profile-tools">'+button('profile-card','Vizitka','share','data-id="'+esc(id)+'"')+(mine?button('creator','Studio statistika','chart','data-id="'+esc(id)+'"')+button('library','To‘plamlar','folder'):'')+'</div>';}
