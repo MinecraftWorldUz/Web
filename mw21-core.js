@@ -2699,6 +2699,7 @@ async function openMod(id){
     }).catch(console.warn);
   }
   if(m.status==='approved'){
+    window.MWCommunity3?.record(m.id);
     window.MW3?.related(m).catch(console.warn);
     window.MW24?.history(id).catch(console.warn);
     window.MW24?.ratings(id).catch(()=>{const h=$('#mw24Rating');if(h?.dataset.id===id)h.textContent='Baholarni yuklab bo‘lmadi.';});
@@ -4531,7 +4532,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=3002').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=3003').catch(console.warn);
   });
 }
 
