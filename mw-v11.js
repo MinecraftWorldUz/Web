@@ -46,12 +46,12 @@ window.MWV11=(()=>{
     if(!id)return chatBubble(m.body,mine,chatTime(m.created_at));
     V.rows.set(rxKey(scope,id),m);
     const photo=m.attachment_type==='image'&&!!m.attachment_path;
-    const caption=photo&&m.body==='Rasm'?'':(m.body||'');
+    const attachmentOnly=!!m.attachment_path&&((photo&&m.body==='Rasm')||m.body==='Ovozli xabar'||m.body==='Fayl: '+m.attachment_name);const caption=attachmentOnly?'':(m.body||'');
     const reply=rows.find(row=>row.id===m.reply_to);
     const quote=m.reply_to?'<div class="mw11-quote">'+esc((reply?.body||T('noReply')).slice(0,130))+'</div>':'';
     return '<div class="bubble '+(mine?'mine':'')+' mw11-bubble'+(photo?' mw24-photo-bubble'+(!caption&&!m.reply_to?' mw24-photo-only':''):'')+'" tabindex="0" role="button" aria-label="Xabar amallari" data-v11-msg="'+esc(id)+'" data-v11-scope="'+scope+'"'+(photo&&m.album_id?' data-mw25-album="'+esc(m.album_id)+'" data-mw25-sender="'+esc(author(m,scope))+'"':'')+'>'+
-      quote+(photo?'':'<div class="bubble-body">'+sharedBody(caption)+'</div>')+
-      (m.attachment_path?'<div class="mw11-attachment" data-mw11-media="'+esc(m.attachment_path)+'">'+(photo?'<span class="mw24-photo-loading" role="status" aria-label="Rasm yuklanmoqda"></span>':'<span>Fayl: '+esc(m.attachment_name||'Fayl')+'</span>')+'</div>':'')+(photo&&caption?'<div class="bubble-body">'+sharedBody(caption)+'</div>':'')+
+      quote+(photo||!caption?'':'<div class="bubble-body">'+sharedBody(caption)+'</div>')+
+      (m.attachment_path?mediaMarkup(m):'')+(photo&&caption?'<div class="bubble-body">'+sharedBody(caption)+'</div>':'')+
       '<div class="mw11-footer"><small>'+esc(chatTime(m.created_at))+(m.edited_at?' · ✎':'')+(mine?'<span class="mw11-delivery" data-created="'+esc(m.created_at)+'">'+(scope==='dm'&&V.readTimes.get(S.chatId)>=new Date(m.created_at).getTime()?' ✓✓':' ✓')+'</span>':'')+'</small></div>'+
       '<div class="mw11-reaction-list" data-v11-reactions="'+esc(id)+'"></div></div>';
   }
@@ -134,7 +134,7 @@ window.MWV11=(()=>{
     item.attempted=true;
     if(!active())return null;
     if(p.file&&!p.media)p.media=await uploadAttachment(null,scope,p.peer,p.file,uid);
-    if(item.cancelled){if(p.media?.attachment_path)await DB.storage.from('mw-chat').remove([p.media.attachment_path]);return null;}
+    if(item.cancelled){if(p.media?.attachment_path){await DB.storage.from('mw-chat').remove([p.media.attachment_path]);await mediaRemove(uid,p.media.attachment_path);}return null;}
     if(!active())throw Error('Akkaunt o‘zgardi');
     const data={id:item.id,body:item.body,[authorKey]:uid,reply_to:p.reply||null,...(p.album?{album_id:p.album}:{}),...(p.media||{})};
     if(scope==='dm')data.recipient_id=p.peer;
@@ -314,17 +314,13 @@ window.MWV11=(()=>{
     if(!host?.isConnected||uid!==authUser()||current!==S.chatId)return;
     host.innerHTML=['image','video','file'].map(type=>'<section><h3>'+({image:'Rasmlar',video:'Videolar',file:'Fayllar va ovozlar'}[type])+'</h3><div class="mw25-media-grid">'+rows.filter(m=>m.attachment_type===type).map(m=>'<button type="button" data-v11="mw25-media-open" data-path="'+esc(m.attachment_path)+'" data-kind="'+type+'" aria-label="'+esc(m.attachment_name||'Media')+'">'+ico(type==='image'?'image':type==='video'?'image':'folder',24)+'<small>'+esc(m.attachment_name||'Media')+'</small></button>').join('')+'</div></section>').join('');
     for(const b of host.querySelectorAll('[data-kind="image"]')){
-      if(!host.isConnected||uid!==authUser()||current!==S.chatId)break;
-      const result=await DB.storage.from('mw-chat').createSignedUrl(b.dataset.path,240);
-      if(result.data?.signedUrl&&b.isConnected&&uid===authUser()&&current===S.chatId){const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=result.data.signedUrl;b.replaceChildren(img);}
+      const blob=await mediaRead(uid,b.dataset.path);
+      if(blob&&host.isConnected&&b.isConnected&&uid===authUser()&&current===S.chatId){const img=document.createElement('img');img.alt='';const url=URL.createObjectURL(blob);mediaUrls.set(b,url);img.src=url;b.replaceChildren(img);}
     }
   }
   async function mw25OpenMedia(a){
-    const uid=authUser(),thread=S.chatId;const result=await DB.storage.from('mw-chat').createSignedUrl(a.dataset.path,240);
-    if(result.error)throw result.error;if(uid!==authUser()||thread!==S.chatId||!a.isConnected)return;
-    const url=result.data.signedUrl;
-    if(a.dataset.kind==='image'){const img=new Image();img.src=url;openImage(img);}
-    else {const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.click();}
+    const uid=authUser(),thread=S.chatId;if(!uid||a.disabled)return;a.disabled=true;
+    try{const blob=await mediaDownload(uid,a.dataset.path);if(uid!==authUser()||thread!==S.chatId||!a.isConnected)return;const url=URL.createObjectURL(blob);if(a.dataset.kind==='image'){const img=new Image();img.src=url;openImage(img,()=>URL.revokeObjectURL(url));}else{const link=document.createElement('a');link.href=url;link.download=a.getAttribute('aria-label')||'Media';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}}finally{a.disabled=false;}
   }
   window.addEventListener('online',async()=>{
     for(const item of pendingSends.values()){
@@ -434,6 +430,7 @@ window.MWV11=(()=>{
     const path=folder+'/'+crypto.randomUUID()+'.'+ext;
     const result=await DB.storage.from('mw-chat').upload(path,file,{contentType:file.type,upsert:false});
     if(result.error)throw result.error;
+    await mediaPut(uid,path,file);
     return {attachment_path:path,attachment_name:file.name.slice(0,140)||'Rasm',attachment_type:type[1]};
   }
   function selectedAttachments(form){
@@ -442,42 +439,66 @@ window.MWV11=(()=>{
     if(files.length>1&&files.some(f=>!f.type.startsWith('image/')))throw Error('Bir nechta fayl yuborishda faqat rasm tanlang');
     return files;
   }
+  // Private account-scoped media cache; only explicit downloads access the network.
+  const mediaPrefix='mw-private-chat-media-v1-',mediaJobs=new Map(),mediaUrls=new Map(),mediaMemory=new Map(),mediaEpoch=new Map();
+  const mediaKey=(uid,path)=>new URL('./__mw_local_media__/'+encodeURIComponent(uid)+'/'+encodeURIComponent(path),location.href).href;
+  const memKey=(uid,path)=>uid+'|'+path;
+  const mediaKind=m=>m.attachment_type==='image'?'image':m.attachment_type==='video'?'video':/^Ovozli xabar(?:\.webm|\.ogg|\.m4a)?$/i.test(m.attachment_name||'')?'audio':'file';
+  function memPut(key,blob){mediaMemory.delete(key);mediaMemory.set(key,blob);let n=[...mediaMemory.values()].reduce((s,b)=>s+b.size,0);while(n>32*1024*1024||mediaMemory.size>40){const k=mediaMemory.keys().next().value;n-=mediaMemory.get(k).size;mediaMemory.delete(k);}}
+  async function mediaRead(uid,path){const k=memKey(uid,path);if(mediaMemory.has(k))return mediaMemory.get(k);try{const c=await caches.open(mediaPrefix+uid),r=await c.match(mediaKey(uid,path));if(!r)return null;const b=await r.blob();if(uid===authUser())memPut(k,b);return b;}catch{return null;}}
+  async function mediaPut(uid,path,blob,epoch=mediaEpoch.get(uid)||0){
+    if(!blob?.size||uid!==authUser()||(mediaEpoch.get(uid)||0)!==epoch)return;
+    memPut(memKey(uid,path),blob);
+    try{const c=await caches.open(mediaPrefix+uid),key=mediaKey(uid,path);if(uid!==authUser()||(mediaEpoch.get(uid)||0)!==epoch)return;
+      await c.put(key,new Response(blob,{headers:{'Content-Type':blob.type||'application/octet-stream','X-MW-Size':String(blob.size),'X-MW-Saved':String(Date.now())}}));
+      if((mediaEpoch.get(uid)||0)!==epoch){await c.delete(key);return;}
+      const keys=await c.keys();if(keys.length>6){const a=await Promise.all(keys.map(async req=>{const r=await c.match(req);return {req,n:Number(r?.headers.get('X-MW-Size'))||0,t:Number(r?.headers.get('X-MW-Saved'))||0};}));a.sort((x,y)=>x.t-y.t);let n=a.reduce((s,x)=>s+x.n,0);while(n>80*1024*1024||a.length>100){const x=a.shift();n-=x.n;await c.delete(x.req);}}
+    }catch(err){console.warn('Local media cache:',err.message);}
+  }
+  async function mediaRemove(uid,path){if(!uid||!path)return;mediaMemory.delete(memKey(uid,path));try{const c=await caches.open(mediaPrefix+uid);await c.delete(mediaKey(uid,path));}catch{}}
+  function mediaRelease(node){const u=mediaUrls.get(node);if(u){URL.revokeObjectURL(u);mediaUrls.delete(node);}}
+  function mediaCleanup(all=false){for(const n of mediaUrls.keys())if(all||!n.isConnected)mediaRelease(n);if(all)mediaMemory.clear();}
+  async function clearLocalMedia(uid=authUser()){
+    if(!uid)return;mediaEpoch.set(uid,(mediaEpoch.get(uid)||0)+1);
+    for(const key of mediaMemory.keys())if(key.startsWith(uid+'|'))mediaMemory.delete(key);
+    if(uid===authUser())for(const n of [...mediaUrls.keys()]){mediaRelease(n);const b=n.closest('[data-v11-msg]'),m=b&&V.rows.get(rxKey(b.dataset.v11Scope,b.dataset.v11Msg));if(n.isConnected&&m&&n.dataset.mw11Media){n.innerHTML=mediaPlaceholder(m);n.dataset.mwMediaState='idle';}}
+    try{await caches.delete(mediaPrefix+uid);}catch{}
+  }
+  setInterval(()=>mediaCleanup(),15000);
+  function mediaPlaceholder(m,loading=false){
+    const kind=mediaKind(m),label=kind==='image'?'Rasm':kind==='video'?'Video':kind==='audio'?'Ovozli xabar':esc(m.attachment_name||'Fayl');
+    return '<button type="button" class="mw26-media-download" data-v11="media-download" '+(loading?'disabled aria-busy="true" ':'')+'aria-label="'+(loading?'Yuklanmoqda':'Yuklash')+'"><span class="mw26-download-circle">'+(loading?'<i class="mw26-download-spinner"></i>':ico('download',25))+'</span><span class="mw26-media-label">'+(loading?'Yuklanmoqda...':label)+'</span></button>';
+  }
+  function mediaMarkup(m){return '<div class="mw11-attachment mw26-media-frame mw26-media-'+mediaKind(m)+'" data-mw11-media="'+esc(m.attachment_path)+'" data-mw-media-state="idle">'+mediaPlaceholder(m)+'</div>';}
+  function mediaRender(target,m,blob,uid){
+    if(!target?.isConnected||uid!==authUser()||target.dataset.mw11Media!==m.attachment_path)return;
+    const kind=mediaKind(m);mediaRelease(target);const url=URL.createObjectURL(blob);mediaUrls.set(target,url);const name=esc(m.attachment_name||'Fayl'),href=esc(url);
+    if(kind==='image')target.innerHTML='<img class="mw11-image-message" src="'+href+'" alt="'+name+'" decoding="async">';
+    else if(kind==='video')target.innerHTML='<video class="mw11-video-message" src="'+href+'" controls playsinline preload="metadata" aria-label="'+name+'"></video>';
+    else if(kind==='audio')target.innerHTML='<audio class="mw25-voice" controls preload="metadata" src="'+href+'" aria-label="Ovozli xabar"></audio>';
+    else target.innerHTML='<a class="mw11-file-message mw26-file-ready" href="'+href+'" download="'+name+'"><span>'+ico('file',22)+'</span><strong>'+name+'</strong><span>'+ico('download',20)+'</span></a>';
+    target.dataset.mwMediaState='ready';
+    const playable=target.querySelector('img,video,audio');if(playable)playable.addEventListener('error',()=>{if(!target.isConnected||uid!==authUser()||mediaUrls.get(target)!==url)return;mediaRelease(target);target.dataset.mwMediaState='idle';target.innerHTML=mediaPlaceholder(m);mediaRemove(uid,m.attachment_path);},{once:true});
+  }
+  async function mediaDownload(uid,path){
+    const key=memKey(uid,path),epoch=mediaEpoch.get(uid)||0;const old=await mediaRead(uid,path);
+    if(uid!==authUser()||(mediaEpoch.get(uid)||0)!==epoch)throw Error('Akkaunt o‘zgardi');if(old)return old;
+    if(mediaJobs.has(key))return mediaJobs.get(key);
+    const job=(async()=>{const r=await DB.storage.from('mw-chat').download(path);if(r.error)throw r.error;if(uid!==authUser()||(mediaEpoch.get(uid)||0)!==epoch)throw Error('Akkaunt o‘zgardi');const b=r.data;if(!b?.size||b.size>10485760)throw Error('Faylni yuklab bo‘lmadi');await mediaPut(uid,path,b,epoch);if(uid!==authUser()||(mediaEpoch.get(uid)||0)!==epoch)throw Error('Akkaunt o‘zgardi');return b;})();
+    mediaJobs.set(key,job);try{return await job;}finally{if(mediaJobs.get(key)===job)mediaJobs.delete(key);}
+  }
+  async function mediaClick(button){
+    const target=button.closest('.mw26-media-frame'),bubble=target?.closest('[data-v11-msg]'),uid=authUser(),thread=S.chatId;
+    if(!target||!bubble||!uid||target.dataset.mwMediaState==='loading')return;
+    const m=V.rows.get(rxKey(bubble.dataset.v11Scope,bubble.dataset.v11Msg));if(!m||m.attachment_path!==target.dataset.mw11Media)return;
+    target.dataset.mwMediaState='loading';target.innerHTML=mediaPlaceholder(m,true);
+    try{const blob=await mediaDownload(uid,m.attachment_path);if(uid!==authUser()||thread!==S.chatId)return;const live=document.querySelector('#msgs [data-v11-msg="'+m.id+'"] .mw26-media-frame');if(live)mediaRender(live,m,blob,uid);}
+    catch(err){if(uid===authUser()&&thread===S.chatId){const live=document.querySelector('#msgs [data-v11-msg="'+m.id+'"] .mw26-media-frame');if(live&&live.dataset.mw11Media===m.attachment_path){live.dataset.mwMediaState='idle';live.innerHTML=mediaPlaceholder(m);}toast('Yuklanmadi. Qayta urinib ko‘ring.');}}
+  }
   async function loadMedia(rows){
-    if(!rows?.length||!authUser())return;
-    if(V.mediaUser!==authUser()){V.mediaUser=authUser();V.mediaCache.clear()}
-    const uid=authUser();
-    const media=rows.filter(m=>m.attachment_path&&m.id);
-    const queue=media.slice();
-    async function worker(){while(queue.length&&uid===authUser()){
-      const m=queue.shift();
-      const target=document.querySelector('.mw11-bubble[data-v11-msg="'+m.id+'"] .mw11-attachment');
-      if(!target||target.dataset.mw11Media!==m.attachment_path||target.querySelector('img,video,audio,a[href]'))continue;
-      let item=V.mediaCache.get(m.attachment_path),url=item?.until>Date.now()?item.url:null;
-      if(!url){
-        const result=await DB.storage.from('mw-chat').createSignedUrl(m.attachment_path,240);
-        if(result.error){console.warn('Media URL:',result.error.message);target.textContent='Faylni ochib bo‘lmadi';continue}
-        url=result.data?.signedUrl;
-        if(!url)continue;
-        if(uid!==authUser())return;
-        V.mediaCache.set(m.attachment_path,{url,until:Date.now()+210000});
-        while(V.mediaCache.size>120)V.mediaCache.delete(V.mediaCache.keys().next().value);
-      }
-      if(uid!==authUser()||!target.isConnected||target.dataset.mw11Media!==m.attachment_path)continue;
-      const name=esc(m.attachment_name||'Fayl');
-      const href=esc(url);
-      if(m.attachment_type==='file'&&/^Ovozli xabar(?:\.webm|\.ogg|\.m4a)?$/i.test(m.attachment_name||'')){
-        target.innerHTML='<audio class="mw25-voice" controls preload="none" src="'+href+'" aria-label="Ovozli xabar"></audio>';
-      }else if(m.attachment_type==='image'){
-        target.innerHTML='<a href="'+href+'" target="_blank" rel="noopener noreferrer" aria-label="'+name+'">'+
-          '<img class="mw11-image-message" src="'+href+'" alt="'+name+'" loading="lazy"></a>';
-      }else if(m.attachment_type==='video'){
-        target.innerHTML='<video class="mw11-video-message" src="'+href+'" controls playsinline preload="metadata" aria-label="'+name+'"></video>';
-      }else{
-        target.innerHTML='<a class="mw11-file-message" href="'+href+'" target="_blank" rel="noopener noreferrer" download>'+
-          '<span>'+ico('file',18)+'</span><strong>'+name+'</strong><span>↗</span></a>';
-      }
-    }}
-    await Promise.all(Array.from({length:Math.min(3,queue.length)},worker));
+    const uid=authUser();if(!uid||!rows?.length)return;
+    await Promise.all(rows.filter(m=>m.attachment_path&&m.id).map(async m=>{const target=document.querySelector('#msgs [data-v11-msg="'+m.id+'"] .mw26-media-frame');if(!target||target.dataset.mw11Media!==m.attachment_path||target.dataset.mwMediaState!=='idle')return;const blob=await mediaRead(uid,m.attachment_path);if(blob&&target.dataset.mwMediaState==='idle')mediaRender(target,m,blob,uid);}));
+    mediaCleanup();
   }
   const previewUrls=new WeakMap();
   function clearPreviewUrls(form){
@@ -684,6 +705,7 @@ window.MWV11=(()=>{
   const forgotten=new Set();
   function forgetKey(scope,id){return authUser()+'|'+scope+'|'+id;}
   function forgetMessage(scope,id){
+    const old=V.rows.get(rxKey(scope,id));if(old?.attachment_path)mediaRemove(authUser(),old.attachment_path);
     forgotten.add(forgetKey(scope,id));while(forgotten.size>2000)forgotten.delete(forgotten.values().next().value);V.rows.delete(rxKey(scope,id));
     for(const [key,entry] of recentThreads)if(key.startsWith(authUser()+'|'))entry.rows=entry.rows.filter(m=>m.id!==id);
     const node=document.querySelector('#msgs [data-v11-msg="'+id+'"]');
@@ -944,10 +966,10 @@ window.MWV11=(()=>{
     const option=document.getElementById('mwThemeOption');
     if(option)themeAccess(thread).then(access=>{if(option.isConnected&&access.edit)option.outerHTML=tile('image',L('Chat foni','Фон чата','Chat background'),'data-v11="theme-open" data-thread="'+esc(thread)+'"');}).catch(console.warn);
   }
-  function openImage(img){
+  function openImage(img,release=null){
     const modal=document.createElement('dialog');modal.className='mw11-image-viewer';modal.innerHTML='<button type="button" aria-label="'+esc(L('Yopish','Закрыть','Close'))+'">'+ico('x',24)+'</button><img alt="">';
     modal.querySelector('img').src=img.currentSrc||img.src;
-    const end=()=>{modal.close();modal.remove();};
+    const end=()=>{modal.close();modal.remove();if(release)release();};
     modal.addEventListener('click',ev=>{if(ev.target===modal||ev.target.closest('button'))end();});
     modal.addEventListener('cancel',ev=>{ev.preventDefault();end();});
     document.body.append(modal);modal.showModal();
@@ -977,6 +999,7 @@ window.MWV11=(()=>{
     e.preventDefault();e.stopImmediatePropagation();
     const act=a.dataset.v11,scope=a.dataset.scope,id=a.dataset.id;
     const run=async()=>{
+      if(act==='media-download')return mediaClick(a);
       if(act==='clear-media'){
         const form=document.querySelector('#conversation .chat-compose');
         clearAttachment(form);return;
@@ -1336,7 +1359,7 @@ window.MWV11=(()=>{
     clearReply();
     if(S.page==='chat')window.scrollTo(0,0);
   }
-  function resetAccountCache(){mw25CancelRecording();V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
+  function resetAccountCache(){mediaCleanup(true);mw25CancelRecording();V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
   function consumeLongPress(){
     if(!V.longPressTriggered)return false;
     V.longPressTriggered=false;
@@ -1354,5 +1377,5 @@ window.MWV11=(()=>{
     else refreshRoomReceipts(scope,rows).catch(console.warn);
   },10000);
 
-  return {syncVisible,sendQueued,resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
+  return {clearLocalMedia,syncVisible,sendQueued,resetAccountCache,forgetMessage,onRemoteDelete,beginPending,finishPending,restorePending,refreshRequestPeers,bubble,afterRender,replyId,clearReply,loadPrefs,markRead,isMuted,decorateInbox,addThreadSearch,resetMobileThread,prepareChatScreen,openMobileThread,backMobileThread,consumeLongPress,dated,appendDated,syncLastDate,uploadAttachment,selectedAttachments,loadMedia,clearAttachment,refreshDmReceipts,refreshRoomReceipts,themePicker,applyTheme};
 })();
