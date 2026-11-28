@@ -109,3 +109,12 @@
 @keyframes mw24upload{to{transform:rotate(360deg)}}
 #msgs .mw24-photo-failed .mw11-footer{position:static!important;background:transparent;}
 @media(prefers-reduced-motion:reduce){#msgs .mw24-upload-control:before{animation:none}}
+
+/* v2.5 compact chat navigation and media */
+#conversation{position:relative}
+#mw25Bottom{position:absolute;right:14px;bottom:84px;z-index:4;width:42px;height:42px;border-radius:50%;background:#193c55;color:#e4f5ff;border:1px solid #6ca3c4;display:grid;place-items:center;box-shadow:0 3px 12px #0004}
+#mw25Bottom[hidden]{display:none!important}
+#mw25PinBar{display:flex;gap:6px;align-items:center;background:#17374c;border-left:3px solid #8ad4ff;padding:4px 8px;flex:none}
+#mw25PinBar button{display:flex;align-items:center;gap:8px;color:#dcefff;background:transparent;border:0;padding:7px;min-width:0}
+#mw25PinBar button:first-child{flex:1;text-align:left;font-size:12px}
+.mw25-media{display:grid;gap:15px}.mw25-media h3{font-size:13px;margin:0 0 8px}.mw25-media-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.mw25-media-grid button{display:grid;place-items:center;gap:5px;min-width:0;aspect-ratio:1;border:0;border-radius:10px;overflow:hidden;background:#203d54;color:#bde2fa;padding:6px}.mw25-media-grid button:has(img){padding:0}.mw25-media-grid img{width:100%;height:100%;object-fit:cover}.mw25-media-grid small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
