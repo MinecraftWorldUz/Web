@@ -620,28 +620,12 @@ window.MWChat=(()=>{
     const text=String(new FormData(f).get('body')||'').trim();
     const files=window.MWV11?.selectedAttachments?.(f)||[];
     if(!text&&!files.length)return;
-    let lastBody=text;
-    const sendingUid=S.u.id,replyId=window.MWV11?.replyId?.('group','g:'+f.dataset.id)||null;
-    const pending=window.MWV11?.beginPending?.(text||'Fayl',files.length?null:{scope:'group',peer:f.dataset.id,reply:replyId});
-    try{
-    for(const [i,file] of (files.length?files:[null]).entries()){
-      const media=file?await window.MWV11.uploadAttachment(f,'group',f.dataset.id,file):{};
-      const body=(i===0&&text)||(media.attachment_type==='image'?'Rasm':'Fayl: '+(media.attachment_name||'Fayl'));
-      if(S.u?.id!==sendingUid)throw Error('Akkaunt o‘zgardi');
-      const result=check(await DB.from('mw_group_messages').insert({group_id:f.dataset.id,sender_id:sendingUid,body,...media,...(!files.length&&pending?{id:pending}:{}),
-        reply_to:i===0?replyId:null}).select('id,sender_id,body,created_at,reply_to,edited_at,attachment_path,attachment_name,attachment_type,is_join_event').single());
-      if(S.chatId==='g:'+f.dataset.id){window.MWV11?.finishPending?.(pending);window.MWV11?.appendDated?.(result,groupBubble(result,S.me,[result]));window.MWV11?.afterRender?.([result],'group');}
-      lastBody=body;
-    }
-    if(S.u?.id!==sendingUid)return;
-    f.reset();window.MWV11?.clearAttachment?.(f);if(S.chatId==='g:'+f.dataset.id)window.MWV11?.clearReply?.();
-    window.MWV11?.finishPending?.(pending);
-    C.last[f.dataset.id]=Date.now();C.preview[f.dataset.id]='Siz: '+lastBody.slice(0,65);renderGroups();
-    }catch(err){window.MWV11?.finishPending?.(pending,true);throw err;}
+    const peer=f.dataset.id,reply=window.MWV11?.replyId?.('group','g:'+peer)||null;
+    await window.MWV11.sendQueued('group',peer,text,files,reply);
     window.mwMaybeExpireImages?.().catch(console.warn);
    }
   }catch(err){console.error(err);toast(err.code==='23505'?'Username band':err.message)}
   finally{if(btn)btn.disabled=false}
  },true);
- return {historyBubble:groupBubble,load,renderGroups,openGroup,worldInfo,loadProfileSettings,saveProfileSettings,groups:()=>C.groups,activity:id=>C.last[id]||0};
+ return {noteSent:(id,m)=>{if(C.userId!==S.u?.id)return;C.last[id]=new Date(m.created_at).getTime();C.preview[id]='Siz: '+String(m.body||'').slice(0,65);if(S.page==='chat')renderGroups();},historyBubble:groupBubble,load,renderGroups,openGroup,worldInfo,loadProfileSettings,saveProfileSettings,groups:()=>C.groups,activity:id=>C.last[id]||0};
 })();
