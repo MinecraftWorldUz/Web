@@ -493,6 +493,7 @@ for(const [uz,ru,en] of [
  ['Internet aloqasi yo‘q','Нет подключения к интернету','No internet connection'],
  ['Internet qayta ulandi','Подключение восстановлено','Connection restored']
 ]){mwUiMap.ru.set(mwNormalizeUi(uz),ru);mwUiMap.en.set(mwNormalizeUi(uz),en);}
+for(const [uz,ru,en] of [["Profil","Профиль","Profile"],["Suhbat","Чат","Conversation"],["Guruh","Группа","Group"],["Ishtirokchi","Участник","Member"],["Yuklanmoqda...","Загрузка...","Loading..."],["Yana natijalar","Ещё результаты","More results"],["Xabar atrofidagi suhbat","Контекст сообщения","Message context"],["Xabar yuborishga ruxsat yo‘q","Нет разрешения на отправку сообщения","You cannot send messages"],["Akkaunt o‘zgardi","Аккаунт изменился","Account changed"],["Akkauntga kiring","Войдите в аккаунт","Sign in"],["Suhbat topilmadi","Чат не найден","Chat not found"],["Guruh sozlamalari","Настройки группы","Group settings"],["Fayl tanlanmagan","Файл не выбран","No file selected"],["Fayl hajmi katta","Файл слишком большой","File too large"],["Rasm turi noto‘g‘ri","Недопустимый формат изображения","Invalid image format"],["Yuborish","Отправить","Send"],["Chiqish","Выйти","Exit"],["Bekor qilish","Отмена","Cancel"],["Xatolik","Ошибка","Error"],["Akkauntdan chiqish","Выход из аккаунта","Sign out"],["Bu akkaunt saqlanmagan","Аккаунт не сохранён","This account is not saved"],["Sizga guruh taklifi keldi","Вас пригласили в группу","You received a group invitation"],["Bir martalik so‘rovda faqat bitta xabar yuborish mumkin","В запросе можно отправить только одно сообщение","Only one message can be sent in a request"],["Qabul qiluvchi sizga obuna bo‘lmaguncha boshqa xabar yubora olmaysiz","Нельзя отправить ещё сообщение, пока получатель не подпишется на вас","You cannot send another message until the recipient follows you"],["Xabar ishtirokchilarini o‘zgartirib bo‘lmaydi","Нельзя изменить участников сообщения","Message participants cannot be changed"],["Taklif yuborishga ruxsat yo‘q","Нет разрешения на отправку приглашения","You cannot send this invitation"],["Faqat obunachilaringizni qo‘sha olasiz","Можно добавлять только подписчиков","You can only add your followers"],["GIF 500 KB dan katta. Kichraytirishda animatsiya saqlanmaydi. Davom etishga rozimisiz?","GIF больше 500 КБ. При сжатии анимация не сохранится. Продолжить?","The GIF exceeds 500 KB. Compression will remove its animation. Continue?"],["Bir nechta fayl yuborishda faqat rasm tanlang","При отправке нескольких файлов выбирайте только изображения","Select only images when sending multiple files"],["Sana","Дата","Date"],["Yuborildi","Отправлено","Sent"],["Yuborilmagan fayllar limiti to‘ldi","Слишком много неотправленных файлов","Too many unsent files"],["Qayta yuklash","Перезагрузить","Reload"],["Yuborilmagan xabarni olib tashlash","Убрать неотправленное сообщение","Discard unsent message"]]){mwUiMap.ru.set(mwNormalizeUi(uz),ru);mwUiMap.en.set(mwNormalizeUi(uz),en);}
 function ux(text){
  if(S.lang==='uz'||typeof text!=='string')return text;
  const normalized=mwNormalizeUi(text),map=mwUiMap[S.lang];if(!map)return text;
@@ -834,7 +835,7 @@ async function go(page='home',id=null){
   }catch(err){
     console.error(err);
     if(nav!==navigationSeq||S.page!==page)return;
-    if(!cached)$('#app').innerHTML=`<div class="empty">${e(err.message)}</div>`;
+    if(!cached)$('#app').innerHTML=`<div class="empty mw22-load-error" role="alert"><p>${e(ux(err.message||'Xatolik'))}</p><button class="btn" type="button" data-mw22-reload>${e(ux('Qayta yuklash'))}</button></div>`;
     toast(err.message);
   }
 }
@@ -3078,11 +3079,12 @@ function chatPeer(id,p,active=false,unread=0){
 function chatRows(){
   const rows=$('#chatRows');
   if(!rows)return;
+  const scroll=rows.scrollTop;
   rows.innerHTML=(S.chatPeers||[]).map(id=>
       chatPeer(id,S.chatUsers?.[id],S.chatId===id,S.chatUnread?.has(id)?1:0)
     ).join('');
   window.MWChat?.renderGroups?.();
-  window.MWV11?.decorateInbox?.();
+  rows.scrollTop=scroll;
 }
 const MW_WORLD_GROUP='fe38ce90-8101-4e64-b59e-bae539076ef3';
 let chatListRequest=0, chatThreadRequest=0;
@@ -3101,7 +3103,7 @@ function chatWindowShell(id){
     </button>
   </header>
   <div class="messages" id="msgs">
-    <p class="muted">Xabarlar yuklanmoqda...</p>
+    <div class="mw22-chat-loading" role="status" aria-label="Xabarlar yuklanmoqda..."><i></i><i></i><i></i><i></i></div>
   </div>
   <form id="${isWorld?'worldMsgForm':'msgForm'}" ${isWorld?'':`data-id="${e(id)}"`}
     class="chat-compose">
@@ -3164,7 +3166,7 @@ async function mw22RefreshInbox(request=++chatListRequest,owner=S.u?.id){
 }
 function chatTime(date){
   const d=new Date(date);
-  return Number.isNaN(d.getTime())?'':d.toLocaleTimeString('uz-UZ',{hour:'2-digit',minute:'2-digit'});
+  return Number.isNaN(d.getTime())?'':d.toLocaleTimeString(S.lang==='ru'?'ru-RU':S.lang==='en'?'en-GB':'uz-UZ',{hour:'2-digit',minute:'2-digit'});
 }
 function chatBubble(body,mine,whenText,extra=''){
   return `<div class="bubble ${mine?'mine':''}">
@@ -4543,7 +4545,7 @@ async function mwFriendPresence(peer,thread){
   if(!small||!data?.last_seen_at)return;
   const at=new Date(data.last_seen_at),minutes=Math.floor((Date.now()-at.getTime())/60000);
   if(minutes<0||!Number.isFinite(minutes))return;
-  const formatted=at.toLocaleString('uz-UZ',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const formatted=at.toLocaleString(S.lang==='ru'?'ru-RU':S.lang==='en'?'en-GB':'uz-UZ',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   small.textContent=minutes<2?'Onlayn':'Oxirgi marta: '+formatted;
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')mwPingPresence().catch(console.warn)});
@@ -4758,3 +4760,5 @@ function mwInstallBackGuard(){
   $('#app').innerHTML='<div class="empty">'+e(err.message)+'</div>';
   console.error(err)
 });
+
+window.addEventListener('click',ev=>{if(ev.target.closest('[data-mw22-reload]'))go(S.page,S.profileId).catch(console.warn);});
