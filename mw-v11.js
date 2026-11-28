@@ -45,11 +45,13 @@ window.MWV11=(()=>{
     const mine=isMine(m,scope),id=m.id;
     if(!id)return chatBubble(m.body,mine,chatTime(m.created_at));
     V.rows.set(rxKey(scope,id),m);
+    const photo=m.attachment_type==='image'&&!!m.attachment_path;
+    const caption=photo&&m.body==='Rasm'?'':(m.body||'');
     const reply=rows.find(row=>row.id===m.reply_to);
     const quote=m.reply_to?'<div class="mw11-quote">'+esc((reply?.body||T('noReply')).slice(0,130))+'</div>':'';
-    return '<div class="bubble '+(mine?'mine':'')+' mw11-bubble" tabindex="0" role="button" aria-label="Xabar amallari" data-v11-msg="'+esc(id)+'" data-v11-scope="'+scope+'">'+
-      quote+'<div class="bubble-body">'+sharedBody(m.body||'')+'</div>'+
-      (m.attachment_path?'<div class="mw11-attachment" data-mw11-media="'+esc(m.attachment_path)+'"><span>Fayl: '+esc(m.attachment_name||'Fayl')+'</span></div>':'')+
+    return '<div class="bubble '+(mine?'mine':'')+' mw11-bubble'+(photo?' mw24-photo-bubble'+(!caption&&!m.reply_to?' mw24-photo-only':''):'')+'" tabindex="0" role="button" aria-label="Xabar amallari" data-v11-msg="'+esc(id)+'" data-v11-scope="'+scope+'">'+
+      quote+(photo?'':'<div class="bubble-body">'+sharedBody(caption)+'</div>')+
+      (m.attachment_path?'<div class="mw11-attachment" data-mw11-media="'+esc(m.attachment_path)+'">'+(photo?'<span class="mw24-photo-loading" role="status" aria-label="Rasm yuklanmoqda"></span>':'<span>Fayl: '+esc(m.attachment_name||'Fayl')+'</span>')+'</div>':'')+(photo&&caption?'<div class="bubble-body">'+sharedBody(caption)+'</div>':'')+
       '<div class="mw11-footer"><small>'+esc(chatTime(m.created_at))+(m.edited_at?' · ✎':'')+(mine?'<span class="mw11-delivery" data-created="'+esc(m.created_at)+'">'+(scope==='dm'&&V.readTimes.get(S.chatId)>=new Date(m.created_at).getTime()?' ✓✓':' ✓')+'</span>':'')+'</small></div>'+
       '<div class="mw11-reaction-list" data-v11-reactions="'+esc(id)+'"></div></div>';
   }
@@ -89,12 +91,19 @@ window.MWV11=(()=>{
   function drawPending(item){
     const h=document.getElementById('msgs');if(!h||item.thread!==pendingThread()||S.page!=='chat'||h.querySelector('[data-pending-id="'+item.id+'"]'))return;
     const node=document.createElement('div');node.className='bubble mine mw11-bubble';node.dataset.pendingId=item.id;
-    node.innerHTML='<div class="bubble-body">'+esc(item.body)+'</div><div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda" aria-label="Yuborilmoqda"></span></small></div>';
+    const photo=item.payload?.file?.type.startsWith('image/');
+    if(photo){
+      node.classList.add('mw24-photo-bubble','mw24-photo-pending');
+      if(item.body==='Rasm')node.classList.add('mw24-photo-only');
+      item.preview ||= URL.createObjectURL(item.payload.file);
+      node.innerHTML='<div class="mw11-attachment"><img class="mw24-pending-image" src="'+esc(item.preview)+'" alt=""><button type="button" class="mw24-upload-control" data-v11="cancel-photo" data-id="'+esc(item.id)+'" aria-label="Yuborishni bekor qilish">'+ico('x',23)+'</button></div>'+(item.body==='Rasm'?'':'<div class="bubble-body">'+esc(item.body)+'</div>')+'<div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda"></span></small></div>';
+    }else node.innerHTML='<div class="bubble-body">'+esc(item.body)+'</div><div class="mw11-footer"><small>'+esc(chatTime(item.created_at))+' <span class="mw-pending-clock" title="Yuborilmoqda" aria-label="Yuborilmoqda"></span></small></div>';
     h.querySelectorAll(':scope > p.muted,:scope > .mw22-chat-loading').forEach(p=>p.remove());h.append(node);
     if(item.failed)paintPendingFailure(node,item);
     else h.scrollTop=h.scrollHeight;
   }
   function paintPendingFailure(node,item){
+    node.classList.add('mw24-photo-failed');node.querySelector('.mw24-upload-control')?.remove();
     const mark=node.querySelector('.mw-pending-clock');if(mark){mark.className='';mark.textContent=' !';mark.title=L('Yuborilmadi','Не отправлено','Not sent');}
     if(item?.payload&&!node.querySelector('.mw21-retry')){
       const btn=document.createElement('button');btn.type='button';btn.className='mw21-retry';btn.dataset.v11='retry-pending';btn.dataset.id=item.id;btn.textContent=L('Qayta yuborish','Отправить повторно','Retry sending');node.append(btn);
@@ -109,7 +118,7 @@ window.MWV11=(()=>{
   function finishPending(id,failed=false){
     const item=pendingSends.get(id),node=document.querySelector('#msgs [data-pending-id="'+id+'"]');
     if(failed){if(item){item.failed=true;if(!item.payload)pendingSends.delete(id);}if(node)paintPendingFailure(node,item);}
-    else{pendingSends.delete(id);node?.remove();}
+    else{if(item?.preview)URL.revokeObjectURL(item.preview);pendingSends.delete(id);node?.remove();}
   }
   async function submitPending(item){
     const uid=authUser(),p=item.payload;
@@ -123,11 +132,15 @@ window.MWV11=(()=>{
       if(known)return known;
     }
     item.attempted=true;
+    if(!active())return null;
     if(p.file&&!p.media)p.media=await uploadAttachment(null,scope,p.peer,p.file,uid);
+    if(item.cancelled){if(p.media?.attachment_path)await DB.storage.from('mw-chat').remove([p.media.attachment_path]);return null;}
     if(!active())throw Error('Akkaunt o‘zgardi');
     const data={id:item.id,body:item.body,[authorKey]:uid,reply_to:p.reply||null,...(p.media||{})};
     if(scope==='dm')data.recipient_id=p.peer;
     if(scope==='group')data.group_id=p.peer;
+    item.committing=true;
+    document.querySelector('#msgs [data-pending-id="'+item.id+'"] .mw24-upload-control')?.setAttribute('disabled','');
     let result=await DB.from(table).insert(data).select('*').single();
     if(result.error?.code==='23505')result=await DB.from(table).select('*').eq('id',item.id).eq(authorKey,uid).single();
     return check(result);
@@ -147,10 +160,11 @@ window.MWV11=(()=>{
       if(!S.chatPeers?.includes(peer))S.chatPeers=[peer,...(S.chatPeers||[])];
       if(S.page==='chat'){chatRows();if(S.chatId===peer)mwRefreshDmComposer(peer).catch(console.warn);}
     }else if(scope==='group')window.MWChat?.noteSent?.(peer,sent);
+    else if(scope==='world'){S.mwWorldTime=Date.now();S.mwWorldPreview='Siz: '+sent.body.slice(0,65);if(S.page==='chat')chatRows();worldUpdate({last_seen_at:new Date().toISOString()}).catch(console.warn);mwMaybeExpireImages().catch(console.warn);}
   }
   async function sendQueued(scope,peer,text,files,reply){
     const uid=authUser(),thread=pendingThread();
-    if(!uid||!((scope==='dm'&&S.chatId===peer)||(scope==='group'&&S.chatId==='g:'+peer)))return false;
+    if(!uid||!((scope==='dm'&&S.chatId===peer)||(scope==='group'&&S.chatId==='g:'+peer)||(scope==='world'&&S.chatId==='world')))return false;
     const list=files.length?files:[null];
     const pendingBytes=[...pendingSends.values()].reduce((n,x)=>n+(x.payload?.file?.size||0),0);
     if(pendingSends.size+list.length>50||pendingBytes+files.reduce((n,f)=>n+f.size,0)>50*1024*1024)throw Error(L('Yuborilmagan fayllar limiti to‘ldi','Слишком много неотправленных файлов','Too many unsent files'));
@@ -160,13 +174,13 @@ window.MWV11=(()=>{
       return pendingSends.get(id);
     });
     // Clear the composer once the queue owns the original files; keep failed items for explicit retry.
-    const form=document.querySelector(scope==='dm'?'#msgForm':'#mwGroupMessage');
-    if(form&&form.dataset.id===peer&&pendingThread()===thread){form.reset();clearAttachment(form);clearReply();}
+    const form=document.querySelector(scope==='dm'?'#msgForm':scope==='world'?'#worldMsgForm':'#mwGroupMessage');
+    if(form&&(scope==='world'||form.dataset.id===peer)&&pendingThread()===thread){form.reset();clearAttachment(form);clearReply();}
     for(const item of items){
-      if(authUser()!==uid)break;
-      try{item.retrying=true;const sent=await submitPending(item);if(!sent)throw Error('Yuborilmadi');displaySent(item,sent);}
-      catch(err){if(authUser()===uid){finishPending(item.id,true);toast(ux(err.message||'Yuborilmadi'));}}
-      finally{item.retrying=false;}
+      if(authUser()!==uid)break;if(item.cancelled)continue;
+      try{item.retrying=true;const sent=await submitPending(item);if(item.cancelled)continue;if(!sent)throw Error('Yuborilmadi');displaySent(item,sent);}
+      catch(err){if(authUser()===uid&&!item.cancelled){finishPending(item.id,true);toast(ux(err.message||'Yuborilmadi'));}}
+      finally{item.retrying=false;item.committing=false;}
     }
     return true;
   }
@@ -176,7 +190,7 @@ window.MWV11=(()=>{
     item.retrying=true;button.disabled=true;
     try{const sent=await submitPending(item);if(!sent)throw Error('Yuborilmadi');displaySent(item,sent);}
     catch(err){toast(ux(err.message||'Yuborilmadi'));}
-    finally{item.retrying=false;button.disabled=false;}
+    finally{item.retrying=false;item.committing=false;button.disabled=false;}
   }
   function appendDated(m,html){
     const holder=document.getElementById('msgs');
@@ -918,6 +932,7 @@ window.MWV11=(()=>{
       if(act==='options')return chatOptions(a.dataset.thread,!!a.closest('#conversation'));
       if(act==='cancel-delete'){close();return;}
       if(act==='retry-pending')return retryPending(id,a);
+      if(act==='cancel-photo'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.committing){item.cancelled=true;finishPending(id);}return;}
       if(act==='discard-pending'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.retrying)finishPending(id);return;}
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
       if(act==='ambient-toggle'){const current=S.chatId,thread=a.dataset.thread,id=document.querySelector('#msgs')?.dataset.mwTheme;if((thread===current||thread==='u:'+current)&&premiumThemes.has(id))toggleAmbient(a,id);return;}
@@ -1147,7 +1162,7 @@ window.MWV11=(()=>{
     clearReply();
     if(S.page==='chat')window.scrollTo(0,0);
   }
-  function resetAccountCache(){V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
+  function resetAccountCache(){V.rows.clear();V.prefs.clear();V.mediaCache.clear();V.readTimes.clear();V.reply=null;V.activeMessage=null;V.loadedFor=null;V.filter='all';V.search='';for(const item of pendingSends.values())if(item.preview)URL.revokeObjectURL(item.preview);pendingSends.clear();forgotten.clear();themeCache.clear();stopAmbient();}
   function consumeLongPress(){
     if(!V.longPressTriggered)return false;
     V.longPressTriggered=false;
