@@ -346,6 +346,10 @@ window.MWChat=(()=>{
   const group=check(gr),members=check(mr),badge=check(br);
   const own=group.owner_id===uid;
   const membership=members.some(m=>m.user_id===uid);
+  const rolesResult=membership||own?await DB.from('mw24_group_admins').select('user_id').eq('group_id',id):{data:[]};
+  if(!alive())return;
+  const roles=new Set((rolesResult.data||[]).map(x=>x.user_id));
+  const moderator=own||roles.has(uid);
   const certified=!!badge&&(!badge.verified_until||new Date(badge.verified_until)>new Date());
   const memberIds=members.map(x=>x.user_id);
   const [ar,pr,memberMap]=await Promise.all([
@@ -370,8 +374,9 @@ window.MWChat=(()=>{
         ${avatar(map[m.user_id])}
         <span><b>${label(map[m.user_id])}</b><small class="muted">${escape(presenceText(m.user_id))}</small></span>
       </button>
-      ${m.user_id===group.owner_id?'<span class="mw-info-role">Egasi</span>':''}
-      ${own&&m.user_id!==group.owner_id?`<button type="button" class="mw11-kick" data-mw="kick" data-id="${escape(id)}"
+      ${m.user_id===group.owner_id?'<span class="mw-info-role">Egasi</span>':roles.has(m.user_id)?'<span class="mw-info-role">Admin</span>':''}
+      ${own&&m.user_id!==group.owner_id?`<button type="button" class="btn ghost mw24-role-btn" data-mw="role-toggle" data-id="${escape(id)}" data-user="${escape(m.user_id)}">${roles.has(m.user_id)?'Adminni olish':'Admin qilish'}</button>`:''}
+      ${moderator&&m.user_id!==uid&&m.user_id!==group.owner_id&&(own||!roles.has(m.user_id))?`<button type="button" class="mw11-kick" data-mw="kick" data-id="${escape(id)}"
         data-user="${escape(m.user_id)}" aria-label="A’zoni guruhdan chiqarish" title="Guruhdan chiqarish">${icon('x',18)}</button>`:''}
     </div>`).join('');
   const actionTile=(glyph,title,attrs,danger=false)=>'<button type="button" class="mw-info-action'+(danger?' mw-info-danger':'')+'" '+attrs+' aria-label="'+escape(title)+'">'+icon(glyph,24)+'<span>'+escape(title)+'</span></button>';
@@ -465,10 +470,22 @@ window.MWChat=(()=>{
    editGroup(g);
    if(button.dataset.memberFocus==='1')requestAnimationFrame(()=>$('#mwMemberSearch')?.focus());
   }
+  else if(command==='role-toggle'){
+   const user=button.dataset.user,me=S.u?.id;
+   const g=check(await DB.from('mw_groups').select('owner_id').eq('id',id).single());
+   if(g.owner_id!==me||user===me)throw Error('Faqat guruh egasi admin tayinlaydi');
+   const role=check(await DB.from('mw24_group_admins').select('user_id').eq('group_id',id).eq('user_id',user).maybeSingle());
+   if(!await mwConfirm(role?'Admin huquqini olib tashlaysizmi?':'Bu a’zoga boshqaruv huquqini berasizmi?'))return;
+   if(role)check(await DB.from('mw24_group_admins').delete().eq('group_id',id).eq('user_id',user));
+   else check(await DB.from('mw24_group_admins').insert({group_id:id,user_id:user}));
+   toast('Admin huquqi yangilandi');await info(id);
+  }
   else if(command==='kick'){
    const targetId=button.dataset.user;
    const g=check(await DB.from('mw_groups').select('owner_id').eq('id',id).single());
-   if(g.owner_id!==S.u.id||targetId===g.owner_id)throw Error('Faqat guruh egasi a’zoni chiqaradi');
+   const roles=check(await DB.from('mw24_group_admins').select('user_id').eq('group_id',id));
+   const admins=new Set(roles.map(x=>x.user_id));
+   if(targetId===g.owner_id||targetId===S.u.id||(g.owner_id!==S.u.id&&(!admins.has(S.u.id)||admins.has(targetId))))throw Error('A’zoni chiqarishga ruxsat yo‘q');
    if(!await mwConfirm('Bu a’zoni guruhdan chiqarasizmi?'))return;
    const removed=check(await DB.from('mw_group_members').delete().eq('group_id',id)
      .eq('user_id',targetId).select('user_id'));
