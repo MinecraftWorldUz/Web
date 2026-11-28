@@ -25,14 +25,12 @@ window.MWV11=(()=>{
     const slots=[...document.querySelectorAll('#msgs [data-shared-mod]:not([data-loaded])')];
     for(const slot of slots)slot.dataset.loaded='1';
     const keys=[...new Set(slots.map(s=>s.dataset.sharedMod))];
-    const mods=new Map();
-    await Promise.all(keys.map(async key=>{
-      try{
-        const q=DB.from('mods').select('id,title,description,cover_path,title_uz,title_ru,title_en,description_uz,description_ru,description_en').eq('status','approved');
-        const r=await (key.startsWith('legacy:')?q.eq('public_id',Number(key.slice(7))):q.eq('id',key)).maybeSingle();
-        if(!r.error&&r.data)mods.set(key,r.data);
-      }catch(err){console.warn(err)}
-    }));
+    if(!keys.length)return;
+    const mods=new Map(),ids=keys.filter(k=>!k.startsWith('legacy:')),legacy=keys.filter(k=>k.startsWith('legacy:')).map(k=>Number(k.slice(7))).filter(Number.isFinite);
+    const query=()=>DB.from('mods').select('id,public_id,title,description,cover_path,title_uz,title_ru,title_en,description_uz,description_ru,description_en').eq('status','approved');
+    const results=await Promise.all([ids.length?query().in('id',ids):Promise.resolve({data:[]}),legacy.length?query().in('public_id',legacy):Promise.resolve({data:[]})]);
+    if(results.some(r=>r.error)){for(const slot of slots)delete slot.dataset.loaded;return;}
+    for(const result of results)for(const m of result.data||[]){mods.set(m.id,m);mods.set('legacy:'+m.public_id,m);}
     for(const slot of slots){
       if(!slot.isConnected)continue;
       const m=mods.get(slot.dataset.sharedMod);
@@ -257,7 +255,9 @@ window.MWV11=(()=>{
         if(result.error){console.warn('Media URL:',result.error.message);target.textContent='Faylni ochib bo‘lmadi';continue}
         url=result.data?.signedUrl;
         if(!url)continue;
+        if(uid!==authUser())return;
         V.mediaCache.set(m.attachment_path,{url,until:Date.now()+210000});
+        while(V.mediaCache.size>120)V.mediaCache.delete(V.mediaCache.keys().next().value);
       }
       if(uid!==authUser()||!target.isConnected||target.dataset.mw11Media!==m.attachment_path)continue;
       const name=esc(m.attachment_name||'Fayl');
@@ -381,7 +381,7 @@ window.MWV11=(()=>{
     const req=(V.peopleSeq||0)+1;V.peopleSeq=req;
     const p=check(await DB.from('profiles').select('id,username,display_name,avatar_url,verified,verified_until').neq('id',uid).or('username.ilike.%'+q+'%,display_name.ilike.%'+q+'%').limit(50));
     const settings=p.length?check(await DB.from('mw_chat_settings').select('user_id,discoverable').in('user_id',p.map(x=>x.id))):[];
-    if(req!==V.peopleSeq||S.page!=='chat'||authUser()!==uid||!V.search.trim())return;
+    if(req!==V.peopleSeq||S.page!=='chat'||authUser()!==uid||V.search.trim().replace(/^@/,'').replace(/[%*,()]/g,'').slice(0,30)!==q)return;
     const rows=document.getElementById('chatRows');if(!rows)return;
     const hidden=new Set(settings.filter(x=>x.discoverable===false).map(x=>x.user_id));
     const visible=p.filter(x=>!hidden.has(x.id)&&!(S.chatPeers||[]).includes(x.id));
@@ -411,7 +411,9 @@ window.MWV11=(()=>{
       const id=p.dataset.id;
       return p.classList.contains('mw-group-item')?'g:'+id:id==='world'?'world':'u:'+id;
     };
+    const previous=list.slice();
     list.sort((a,b)=>Number(getPref(keyOf(b)).pinned)-Number(getPref(keyOf(a)).pinned)||activity(b)-activity(a));
+    const reorder=list.some((node,i)=>node!==previous[i]);
     for(const p of list){
       const thread=keyOf(p),pref=getPref(thread);
       const label=(p.textContent||'').toLowerCase();
@@ -423,17 +425,17 @@ window.MWV11=(()=>{
       const old=p.querySelector('.mw11-chat-options');if(old)old.remove();
       p.dataset.mw11Thread=thread;
       p.title='Chatni ochish · Sozlamalar uchun bosib turing';
-      let flag=p.querySelector('.mw11-chat-flag');if(flag)flag.remove();
-      if(pref.pinned||pref.muted){
-        p.insertAdjacentHTML('beforeend','<span class="mw11-chat-flag">'+(pref.pinned?ico('bookmark',15):'')+(pref.muted?ico('bell',15):'')+'</span>');
-      }
-      rows.append(p);
+      let flag=p.querySelector('.mw11-chat-flag');
+      const flagKey=String(!!pref.pinned)+String(!!pref.muted);
+      if(p.dataset.flagKey!==flagKey){flag?.remove();if(pref.pinned||pref.muted)p.insertAdjacentHTML('beforeend','<span class="mw11-chat-flag">'+(pref.pinned?ico('bookmark',15):'')+(pref.muted?ico('bell',15):'')+'</span>');p.dataset.flagKey=flagKey;}
+      if(reorder)rows.append(p);
     }
     let empty=document.getElementById('mw11NoResults');
     if(!empty){rows.insertAdjacentHTML('beforeend','<p class="muted mw11-no-results" id="mw11NoResults">'+T('empty')+'</p>');empty=document.getElementById('mw11NoResults')}
     if(empty)empty.hidden=list.some(p=>!p.hidden)||!!V.search.trim();
-    if(V.search.trim())searchAllPeople().catch(console.warn);
-    else document.getElementById('mw11GlobalResults')?.remove();
+    clearTimeout(V.peopleTimer);
+    if(V.search.trim())V.peopleTimer=setTimeout(()=>searchAllPeople().catch(console.warn),250);
+    else{V.peopleSeq=(V.peopleSeq||0)+1;document.getElementById('mw11GlobalResults')?.remove();}
   }
   async function fetchMessage(scope,id){
     const existing=V.rows.get(rxKey(scope,id));if(existing)return existing;
