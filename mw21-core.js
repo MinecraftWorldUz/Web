@@ -1133,7 +1133,9 @@ function scheduleFastPrefetch(){
   prefetchedFor=uid;
   const task=()=>{
     if(S.u?.id!==uid)return;
+    if(document.hidden||S.u?.id!==uid)return;
     getProfileData(uid).catch(console.warn);
+    mwMaybeExpireImages().catch(console.warn);
     // Community now lists accounts only.
   };
   if('requestIdleCallback' in window)
@@ -4378,7 +4380,7 @@ window.addEventListener('submit',async ev=>{
         sent.push(result);
       }
       window.MWV11?.finishPending?.(pending);
-      }catch(err){window.MWV11?.finishPending?.(pending,true);throw err;}
+      }catch(err){window.MWV11?.finishPending?.(pending,true);if(!files.length&&pending&&f.isConnected&&f.elements.body.value.trim()===text)f.elements.body.value='';throw err;}
       if(S.u?.id!==sendingUid)return;
       f.reset();window.MWV11?.clearAttachment?.(f);if(S.chatId===f.dataset.id)window.MWV11?.clearReply?.();
       const msgs=$('#msgs');
@@ -4527,7 +4529,7 @@ async function installApp(){
 }
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./sw.js?v=28').catch(console.warn);
+    navigator.serviceWorker.register('./sw.js?v=29').catch(console.warn);
   });
 }
 
