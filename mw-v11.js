@@ -742,9 +742,14 @@ window.MWV11=(()=>{
     return {edit:true,premium:valid};
   }
   let ambient=null;
+  function paintAmbient(button,on){
+    if(!button)return;
+    button.setAttribute('aria-pressed',String(on));button.classList.toggle('is-selected',on);
+    button.innerHTML=ico(on?'volume-on':'volume-off',24)+'<span>Fon ovozi</span><small>'+(on?'Yoqilgan':'O‘chirilgan')+'</small>';
+  }
   function stopAmbient(){
-    if(ambient){const old=ambient;ambient=null;old.source.stop();old.ctx.close().catch(()=>{});}
-    document.querySelectorAll('.mw-ambient-toggle').forEach(b=>{b.setAttribute('aria-pressed','false');b.innerHTML=ico('bell',18);});
+    if(ambient){const old=ambient;ambient=null;try{old.source.stop();}catch{}old.ctx.close().catch(()=>{});}
+    document.querySelectorAll('[data-v11="ambient-toggle"]').forEach(b=>paintAmbient(b,false));
   }
   function toggleAmbient(button,id){
     if(ambient){stopAmbient();return;}
@@ -754,16 +759,10 @@ window.MWV11=(()=>{
     const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
     const filter=ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=id==='autumn'?3200:id==='embers'?240:850;
     const gain=ctx.createGain();gain.gain.value=.17;
-    source.connect(filter);filter.connect(gain);gain.connect(ctx.destination);source.start();ctx.resume().catch(()=>stopAmbient());
-    ambient={ctx,source,thread:S.chatId};button.setAttribute('aria-pressed','true');button.innerHTML=ico('x',18);
+    source.connect(filter);filter.connect(gain);gain.connect(ctx.destination);source.start();
+    ambient={ctx,source,thread:S.chatId};paintAmbient(button,true);ctx.resume().catch(()=>stopAmbient());
   }
-  function ambientControl(id){
-    const toolbar=document.querySelector('#conversation .chat-toolbar');if(!toolbar)return;
-    toolbar.querySelector('.mw-ambient-toggle')?.remove();
-    if(!premiumThemes.has(id))return;
-    const b=document.createElement('button');b.type='button';b.className='mw-ambient-toggle';b.title='Fon ovozi';b.setAttribute('aria-label','Fon ovozini yoqish yoki o‘chirish');b.setAttribute('aria-pressed','false');b.innerHTML=ico('bell',18);
-    b.addEventListener('click',()=>toggleAmbient(b,id));toolbar.append(b);
-  }
+  function ambientControl(){document.querySelector('#conversation .mw-ambient-toggle')?.remove();}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAmbient();});
   setInterval(()=>{if(ambient&&(S.page!=='chat'||S.chatId!==ambient.thread||!S.mw11MobileOpen&&innerWidth<=760))stopAmbient();},500);
   const themeCache=new Map();
@@ -845,7 +844,8 @@ window.MWV11=(()=>{
       tile('bookmark',T(pref.pinned?'unpin':'pin'),attrs+'pinned"',pref.pinned)+
       tile('bell',T(pref.muted?'unmute':'mute'),attrs+'muted"',pref.muted)+
       tile('folder',T(pref.archived?'unarch':'arch'),attrs+'archived"',pref.archived)+
-      (inside?'<div id="mwThemeOption" hidden></div>':remove)+'</div>');
+      (inside?'<div id="mwThemeOption" hidden></div>':remove)+(inside&&premiumThemes.has(document.querySelector('#msgs')?.dataset.mwTheme)?'<button type="button" class="mw-chat-menu-tile" data-v11="ambient-toggle" data-thread="'+esc(thread)+'"></button>':'')+'</div>');
+    paintAmbient(document.querySelector('[data-v11="ambient-toggle"]'),!!ambient&&ambient.thread===S.chatId);
     const option=document.getElementById('mwThemeOption');
     if(option)themeAccess(thread).then(access=>{if(option.isConnected&&access.edit)option.outerHTML=tile('image',L('Chat foni','Фон чата','Chat background'),'data-v11="theme-open" data-thread="'+esc(thread)+'"');}).catch(console.warn);
   }
@@ -920,6 +920,7 @@ window.MWV11=(()=>{
       if(act==='retry-pending')return retryPending(id,a);
       if(act==='discard-pending'){const item=pendingSends.get(id);if(item&&item.thread===pendingThread()&&!item.retrying)finishPending(id);return;}
       if(act==='delete-thread')return deleteThread(a.dataset.thread);
+      if(act==='ambient-toggle'){const current=S.chatId,thread=a.dataset.thread,id=document.querySelector('#msgs')?.dataset.mwTheme;if((thread===current||thread==='u:'+current)&&premiumThemes.has(id))toggleAmbient(a,id);return;}
       if(act==='theme-open')return themePicker(a.dataset.thread);
       if(act==='theme-select')return selectTheme(a.dataset.thread,a.dataset.theme);
       if(act==='filter'){V.filter=a.dataset.filter;document.querySelectorAll('.mw11-tabs button').forEach(x=>x.classList.toggle('active',x.dataset.filter===V.filter));return decorateInbox()}
