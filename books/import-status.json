@@ -1,0 +1,97 @@
+[
+  {
+    "id": "civil",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "constitution",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "government",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "consumer",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "labor",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law0",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law1",
+    "status": "not imported",
+    "reason": "document title mismatch"
+  },
+  {
+    "id": "law2",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law3",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law4",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law5",
+    "status": "not imported",
+    "reason": "document title mismatch"
+  },
+  {
+    "id": "law6",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law7",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law8",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law10",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law11",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law12",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law13",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  },
+  {
+    "id": "law15",
+    "status": "not imported",
+    "reason": "incomplete article structure"
+  }
+]
