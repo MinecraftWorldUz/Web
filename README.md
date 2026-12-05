@@ -6,3 +6,6 @@ Legacy Android WebView compatibility: remove optional chaining and nullish coale
 
 ## v1.2
 Green book catalog, local content search, glossary, per-topic difficulty, profile statistics, separate local account data. Full official texts remain external; only four topics have question banks.
+
+## v1.3
+Four navigation destinations, compact home and profile, green book cards with legacy WebView-safe flex and explicit block styling, versioned CSS/JS and inline fallback. No database or legal-content changes.
