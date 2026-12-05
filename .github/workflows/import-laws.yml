@@ -1,0 +1,33 @@
+name: Import official law snapshots
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/import_laws.py'
+      - 'scripts/law-sources.json'
+      - '.github/workflows/import-laws.yml'
+permissions:
+  contents: write
+concurrency:
+  group: official-law-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install beautifulsoup4==4.12.3
+      - run: python scripts/import_laws.py
+      - name: Save snapshots
+        run: |
+          git config user.name "Oson Huquq Import"
+          git config user.email "actions@users.noreply.github.com"
+          git add books/
+          if ! git diff --cached --quiet; then
+            git commit -m "Import official Lex.uz text snapshots"
+            git push
+          fi

@@ -12,3 +12,6 @@ Four navigation destinations, compact home and profile, green book cards with le
 
 ## v1.4
 Compact redesigned book covers without open/test buttons, separate Testlar navigation, settings, no yellow focus ring, paginated serif reader with tap/swipe, saved page position and optional animation. Reader currently displays clearly labeled study notes; the source import is not complete. No claim of full official texts.
+
+## v1.5
+Continuous pagination based on screen and font, compact 14px default, centered SVG arrows. The import workflow attempts official HTML extraction for the source registry. Automatic extracts are not certified verbatim; missing or failed sources remain explicitly marked. Remaining catalog links need exact matching.
