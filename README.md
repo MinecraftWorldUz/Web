@@ -9,3 +9,6 @@ Green book catalog, local content search, glossary, per-topic difficulty, profil
 
 ## v1.3
 Four navigation destinations, compact home and profile, green book cards with legacy WebView-safe flex and explicit block styling, versioned CSS/JS and inline fallback. No database or legal-content changes.
+
+## v1.4
+Compact redesigned book covers without open/test buttons, separate Testlar navigation, settings, no yellow focus ring, paginated serif reader with tap/swipe, saved page position and optional animation. Reader currently displays clearly labeled study notes; the source import is not complete. No claim of full official texts.
