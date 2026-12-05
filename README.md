@@ -3,3 +3,6 @@ Static mobile-first Uzbek legal education platform. 41 library entries, 49 close
 
 ## v1.1
 Legacy Android WebView compatibility: remove optional chaining and nullish coalescing; add fallback markup and versioned scripts. No database changes.
+
+## v1.2
+Green book catalog, local content search, glossary, per-topic difficulty, profile statistics, separate local account data. Full official texts remain external; only four topics have question banks.
