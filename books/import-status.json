@@ -1,97 +1,248 @@
 [
   {
     "id": "civil",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 1198,
+    "parts": 2
   },
   {
     "id": "constitution",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 155,
+    "parts": 1
   },
   {
     "id": "government",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 60,
+    "parts": 1
   },
   {
     "id": "consumer",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 34,
+    "parts": 1
   },
   {
     "id": "labor",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 15,
+    "parts": 1
   },
   {
     "id": "law0",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 410,
+    "parts": 1
   },
   {
     "id": "law1",
-    "status": "not imported",
-    "reason": "document title mismatch"
+    "status": "PDF archived; text extracted",
+    "articles": 677,
+    "parts": 1
   },
   {
     "id": "law2",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 220,
+    "parts": 1
   },
   {
     "id": "law3",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 116,
+    "parts": 1
   },
   {
     "id": "law4",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 774,
+    "parts": 1
   },
   {
     "id": "law5",
-    "status": "not imported",
-    "reason": "document title mismatch"
+    "status": "PDF archived; text extracted",
+    "articles": 309,
+    "parts": 1
   },
   {
     "id": "law6",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 13,
+    "parts": 1
   },
   {
     "id": "law7",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 10,
+    "parts": 1
   },
   {
     "id": "law8",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 15,
+    "parts": 1
+  },
+  {
+    "id": "law9",
+    "status": "PDF archived; text extracted",
+    "articles": 68,
+    "parts": 1
   },
   {
     "id": "law10",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 42,
+    "parts": 1
   },
   {
     "id": "law11",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 65,
+    "parts": 1
   },
   {
     "id": "law12",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 61,
+    "parts": 1
   },
   {
     "id": "law13",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 30,
+    "parts": 1
+  },
+  {
+    "id": "law14",
+    "status": "PDF archived; text extracted",
+    "articles": 57,
+    "parts": 1
   },
   {
     "id": "law15",
-    "status": "not imported",
-    "reason": "incomplete article structure"
+    "status": "PDF archived; text extracted",
+    "articles": 18,
+    "parts": 1
+  },
+  {
+    "id": "law16",
+    "status": "PDF archived; text extracted",
+    "articles": 60,
+    "parts": 1
+  },
+  {
+    "id": "law17",
+    "status": "PDF archived; text extracted",
+    "articles": 43,
+    "parts": 1
+  },
+  {
+    "id": "law18",
+    "status": "PDF archived; text extracted",
+    "articles": 41,
+    "parts": 1
+  },
+  {
+    "id": "law19",
+    "status": "PDF archived; text extracted",
+    "articles": 33,
+    "parts": 1
+  },
+  {
+    "id": "law20",
+    "status": "PDF archived; text extracted",
+    "articles": 148,
+    "parts": 1
+  },
+  {
+    "id": "law21",
+    "status": "PDF archived; text extracted",
+    "articles": 46,
+    "parts": 1
+  },
+  {
+    "id": "law22",
+    "status": "PDF archived; text extracted",
+    "articles": 113,
+    "parts": 1
+  },
+  {
+    "id": "law23",
+    "status": "PDF archived; text extracted",
+    "articles": 122,
+    "parts": 1
+  },
+  {
+    "id": "law24",
+    "status": "PDF archived; text extracted",
+    "articles": 38,
+    "parts": 1
+  },
+  {
+    "id": "law25",
+    "status": "PDF archived; text extracted",
+    "articles": 26,
+    "parts": 1
+  },
+  {
+    "id": "law26",
+    "status": "PDF archived; text extracted",
+    "articles": 70,
+    "parts": 1
+  },
+  {
+    "id": "law27",
+    "status": "PDF archived; text extracted",
+    "articles": 48,
+    "parts": 1
+  },
+  {
+    "id": "law28",
+    "status": "PDF archived; text extracted",
+    "articles": 25,
+    "parts": 1
+  },
+  {
+    "id": "law29",
+    "status": "PDF archived; text extracted",
+    "articles": 0,
+    "parts": 1
+  },
+  {
+    "id": "law30",
+    "status": "PDF archived; text extracted",
+    "articles": 0,
+    "parts": 1
+  },
+  {
+    "id": "law31",
+    "status": "PDF archived; text extracted",
+    "articles": 60,
+    "parts": 1
+  },
+  {
+    "id": "law32",
+    "status": "PDF archived; text extracted",
+    "articles": 125,
+    "parts": 1
+  },
+  {
+    "id": "law33",
+    "status": "PDF archived; text extracted",
+    "articles": 43,
+    "parts": 1
+  },
+  {
+    "id": "law34",
+    "status": "PDF archived; text extracted",
+    "articles": 28,
+    "parts": 1
+  },
+  {
+    "id": "law35",
+    "status": "PDF archived; text extracted",
+    "articles": 55,
+    "parts": 1
   }
 ]
