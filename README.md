@@ -15,3 +15,6 @@ Compact redesigned book covers without open/test buttons, separate Testlar navig
 
 ## v1.5
 Continuous pagination based on screen and font, compact 14px default, centered SVG arrows. The import workflow attempts official HTML extraction for the source registry. Automatic extracts are not certified verbatim; missing or failed sources remain explicitly marked. Remaining catalog links need exact matching.
+
+## v1.6
+41 source mappings; taller mobile reader; original PDF archive and automated text extraction, not certified verbatim. Failures remain visible in books/import-status.json.

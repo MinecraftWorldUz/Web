@@ -2,6 +2,7 @@
   {
     "id": "civil",
     "title": "Fuqarolik kodeksi",
+    "match": "fuqarolik kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-111189",
       "https://lex.uz/uz/docs/-180552"
@@ -10,6 +11,7 @@
   {
     "id": "constitution",
     "title": "Konstitutsiya",
+    "match": "konstitutsiyasi",
     "urls": [
       "https://lex.uz/uz/docs/-6445145"
     ]
@@ -17,6 +19,7 @@
   {
     "id": "government",
     "title": "Vazirlar Mahkamasi",
+    "match": "vazirlar mahkamasi",
     "urls": [
       "https://lex.uz/uz/docs/-7172667"
     ]
@@ -24,6 +27,7 @@
   {
     "id": "consumer",
     "title": "Iste’molchilar huquqlari",
+    "match": "iste'molchilarning huquqlarini himoya qilish",
     "urls": [
       "https://lex.uz/uz/docs/-4704"
     ]
@@ -31,6 +35,7 @@
   {
     "id": "labor",
     "title": "Mehnat kodeksi",
+    "match": "mehnat kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-6257345"
     ]
@@ -38,6 +43,7 @@
   {
     "id": "law0",
     "title": "Jinoyat kodeksi",
+    "match": "jinoyat kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-111453"
     ]
@@ -45,6 +51,7 @@
   {
     "id": "law1",
     "title": "Ma’muriy javobgarlik kodeksi",
+    "match": "ma'muriy javobgarlik to'g'risidagi kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-97664"
     ]
@@ -52,6 +59,7 @@
   {
     "id": "law2",
     "title": "Oila kodeksi",
+    "match": "Oila kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-104720"
     ]
@@ -59,6 +67,7 @@
   {
     "id": "law3",
     "title": "Saylov kodeksi",
+    "match": "Saylov kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-4386848"
     ]
@@ -66,6 +75,7 @@
   {
     "id": "law4",
     "title": "Jinoyat-protsessual kodeksi",
+    "match": "jinoyat-protsessual kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-111460"
     ]
@@ -73,6 +83,7 @@
   {
     "id": "law5",
     "title": "Ma’muriy sud ishlarini yuritish kodeksi",
+    "match": "ma'muriy sud ishlarini yuritish to'g'risidagi kodeksi",
     "urls": [
       "https://lex.uz/uz/docs/-3527353"
     ]
@@ -80,6 +91,7 @@
   {
     "id": "law6",
     "title": "Davlat madhiyasi",
+    "match": "Davlat madhiyasi",
     "urls": [
       "https://lex.uz/uz/docs/-38608"
     ]
@@ -87,6 +99,7 @@
   {
     "id": "law7",
     "title": "Davlat gerbi",
+    "match": "Davlat gerbi",
     "urls": [
       "https://lex.uz/uz/docs/-17260"
     ]
@@ -94,20 +107,31 @@
   {
     "id": "law8",
     "title": "Davlat bayrog‘i",
+    "match": "Davlat bayrog‘i",
     "urls": [
       "https://lex.uz/uz/docs/-100122"
     ]
   },
   {
+    "id": "law9",
+    "title": "Ombudsman",
+    "match": "ombudsman",
+    "urls": [
+      "https://lex.uz/uz/docs/-7223219"
+    ]
+  },
+  {
     "id": "law10",
     "title": "Murojaatlar",
+    "match": "jismoniy va yuridik shaxslarning murojaatlari",
     "urls": [
-      "https://lex.uz/uz/docs/-2509996"
+      "https://lex.uz/uz/docs/-3336169"
     ]
   },
   {
     "id": "law11",
     "title": "Normativ-huquqiy hujjatlar",
+    "match": "Normativ-huquqiy hujjatlar",
     "urls": [
       "https://lex.uz/uz/docs/-5378966"
     ]
@@ -115,6 +139,7 @@
   {
     "id": "law12",
     "title": "Prokuratura",
+    "match": "Prokuratura",
     "urls": [
       "https://lex.uz/uz/docs/-106197"
     ]
@@ -122,15 +147,185 @@
   {
     "id": "law13",
     "title": "Advokatura",
+    "match": "Advokatura",
     "urls": [
       "https://lex.uz/uz/docs/-54503"
     ]
   },
   {
+    "id": "law14",
+    "title": "Xalqaro shartnomalar",
+    "match": "Xalqaro shartnomalar",
+    "urls": [
+      "https://lex.uz/uz/docs/-4193761"
+    ]
+  },
+  {
     "id": "law15",
     "title": "Siyosiy partiyalar",
+    "match": "Siyosiy partiyalar",
     "urls": [
       "https://lex.uz/uz/docs/-54191"
+    ]
+  },
+  {
+    "id": "law16",
+    "title": "Fuqarolik",
+    "match": "Fuqarolik",
+    "urls": [
+      "https://lex.uz/uz/docs/-4761984"
+    ]
+  },
+  {
+    "id": "law17",
+    "title": "Mahalliy davlat hokimiyati",
+    "match": "Mahalliy davlat hokimiyati",
+    "urls": [
+      "https://lex.uz/uz/docs/-112170"
+    ]
+  },
+  {
+    "id": "law18",
+    "title": "Qonunchilik palatasi",
+    "match": "Qonunchilik palatasi",
+    "urls": [
+      "https://lex.uz/uz/docs/-51961"
+    ]
+  },
+  {
+    "id": "law19",
+    "title": "Senat",
+    "match": "Senat",
+    "urls": [
+      "https://lex.uz/uz/docs/-51799"
+    ]
+  },
+  {
+    "id": "law20",
+    "title": "Sudlar",
+    "match": "Sudlar",
+    "urls": [
+      "https://lex.uz/uz/docs/-5534923"
+    ]
+  },
+  {
+    "id": "law21",
+    "title": "Referendum",
+    "match": "referendumi",
+    "urls": [
+      "https://lex.uz/uz/docs/-81253"
+    ]
+  },
+  {
+    "id": "law22",
+    "title": "Notariat",
+    "match": "Notariat",
+    "urls": [
+      "https://lex.uz/uz/docs/-54458"
+    ]
+  },
+  {
+    "id": "law23",
+    "title": "Konstitutsiyaviy sud",
+    "match": "Konstitutsiyaviy sud",
+    "urls": [
+      "https://lex.uz/uz/docs/-8536927"
+    ]
+  },
+  {
+    "id": "law24",
+    "title": "Sudyalar oliy kengashi",
+    "match": "Sudyalar oliy kengashi",
+    "urls": [
+      "https://lex.uz/uz/docs/-3153668"
+    ]
+  },
+  {
+    "id": "law25",
+    "title": "Jamoat birlashmalari",
+    "match": "Jamoat birlashmalari",
+    "urls": [
+      "https://lex.uz/uz/docs/-111825"
+    ]
+  },
+  {
+    "id": "law26",
+    "title": "Mualliflik huquqi",
+    "match": "Mualliflik huquqi",
+    "urls": [
+      "https://lex.uz/uz/docs/-1022944"
+    ]
+  },
+  {
+    "id": "law27",
+    "title": "Davlat xavfsizlik xizmati",
+    "match": "Davlat xavfsizlik xizmati",
+    "urls": [
+      "https://lex.uz/uz/docs/-3610935"
+    ]
+  },
+  {
+    "id": "law28",
+    "title": "Mudofaa",
+    "match": "Mudofaa",
+    "urls": [
+      "https://lex.uz/uz/docs/-108083"
+    ]
+  },
+  {
+    "id": "law29",
+    "title": "Adliya vazirligi nizomi",
+    "match": "adliya vazirligi",
+    "urls": [
+      "https://lex.uz/uz/docs/-3681790"
+    ]
+  },
+  {
+    "id": "law30",
+    "title": "Inson huquqlari bo‘yicha Milliy markaz",
+    "match": "milliy markazi",
+    "urls": [
+      "https://lex.uz/uz/docs/-4098056"
+    ]
+  },
+  {
+    "id": "law31",
+    "title": "Tabiatni muhofaza qilish",
+    "match": "Tabiatni muhofaza qilish",
+    "urls": [
+      "https://lex.uz/uz/docs/-107115"
+    ]
+  },
+  {
+    "id": "law32",
+    "title": "Aholi bandligi",
+    "match": "Aholi bandligi",
+    "urls": [
+      "https://lex.uz/uz/docs/-5055690"
+    ]
+  },
+  {
+    "id": "law33",
+    "title": "Chet el fuqarolarining huquqiy holati",
+    "match": "chet el fuqarolarining",
+    "urls": [
+      "https://lex.uz/uz/docs/-5443899"
+    ]
+  },
+  {
+    "id": "law34",
+    "title": "Bolalarni zararli axborotdan himoya qilish",
+    "match": "zarar yetkazuvchi axborotdan himoya qilish",
+    "urls": [
+      "https://lex.uz/uz/docs/-3333797"
+    ]
+  },
+  {
+    "id": "law35",
+    "title": "Huquqbuzarliklar profilaktikasi",
+    "match": "Huquqbuzarliklar profilaktikasi",
+    "urls": [
+      "https://lex.uz/uz/docs/-2387357"
     ]
   }
 ]
