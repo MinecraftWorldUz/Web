@@ -1,2 +1,5 @@
 # Oson Huquq v1.0 beta
 Static mobile-first Uzbek legal education platform. 41 library entries, 49 closed questions and 10 short-answer prompts. Four law topics currently have practice content; others link to official search. Practice exam is not official. Local progress, offline shell, optional Supabase auth/sync, anonymous aggregate community scores, no live chat. Rule-based tutor, not generative AI. Speech depends on device voice availability. Source texts remain on Lex.uz. No service role key in frontend.
+
+## v1.1
+Legacy Android WebView compatibility: remove optional chaining and nullish coalescing; add fallback markup and versioned scripts. No database changes.
